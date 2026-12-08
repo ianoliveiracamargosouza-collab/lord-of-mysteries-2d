@@ -88,6 +88,7 @@ var equipped_beyonder_skills: Array[String] = []
 var available_beyonder_skills: Array[String] = ["Visão Espiritual", "Passo do Vidente"]
 var precognition_time := 0.0
 var intuition_warning_cooldown := 0.0
+var intuition_indicator: Label
 var acting_action_cooldown := 0.0
 var dodge_cooldown := 0.0
 var tracked_clue := Vector2(-1, -1)
@@ -169,6 +170,19 @@ func _create_ui() -> void:
 	info.add_theme_font_size_override("font_size", 16)
 	info.add_theme_color_override("font_color", Color(0.91,0.84,0.68))
 	ui.add_child(info)
+
+	intuition_indicator = Label.new()
+	intuition_indicator.text = "◉ PRESENÇA SOBRENATURAL PRÓXIMA"
+	intuition_indicator.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	intuition_indicator.position = Vector2(0, 76)
+	intuition_indicator.anchor_left = 0.5
+	intuition_indicator.anchor_right = 0.5
+	intuition_indicator.offset_left = -150
+	intuition_indicator.offset_right = 150
+	intuition_indicator.add_theme_font_size_override("font_size", 14)
+	intuition_indicator.add_theme_color_override("font_color", Color("#e8c98a"))
+	intuition_indicator.visible = false
+	ui.add_child(intuition_indicator)
 
 	var zoom_panel := PanelContainer.new()
 	zoom_panel.position = Vector2(770, 12)
@@ -426,9 +440,12 @@ func _process(delta: float) -> void:
 	creature_attack_cooldown = maxf(0.0, creature_attack_cooldown - delta)
 	_update_creature_ai(delta)
 	intuition_warning_cooldown = maxf(0.0, intuition_warning_cooldown - delta)
-	if bool(characters[controlled_id].get("beyonder", false)) and str(characters[controlled_id].get("pathway", "")) == "Tolo" and not creature_defeated and intuition_warning_cooldown <= 0.0 and characters[controlled_id].pos.distance_to(creature_pos) < 300.0:
-		intuition_warning_cooldown = 10.0
-		_set_message("Sua Intuição Espiritual alerta: uma presença hostil está próxima!")
+	var intuition_active := false
+	if controlled_id >= 0 and controlled_id < characters.size():
+		var intuition_actor: Dictionary = characters[controlled_id]
+		intuition_active = bool(intuition_actor.get("beyonder", false)) and str(intuition_actor.get("pathway", "")) == "Tolo" and not creature_defeated and intuition_actor.pos.distance_to(creature_pos) < 300.0
+	if is_instance_valid(intuition_indicator):
+		intuition_indicator.visible = intuition_active
 	loss_of_control = maxf(0.0, loss_of_control - delta * 0.12)
 	if loss_of_control >= 100.0 and bool(characters[controlled_id].get("beyonder", false)):
 		characters[controlled_id].hp = max(1, int(characters[controlled_id].hp) - 1)
