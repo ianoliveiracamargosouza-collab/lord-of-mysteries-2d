@@ -2374,7 +2374,7 @@ func _perform_divine_miracle() -> void:
 
 func _mentor_sequence_three() -> void:
 	var actor: Dictionary = characters[controlled_id]
-	if bizarro_acting < 100.0:
+	if scholar_acting < 100.0:
 		_set_message("O mentor exige que você digira completamente a poção de Feiticeiro Bizarro."); return
 	if moon_herb < 6 or creature_essence < 6 or clean_water < 5:
 		_set_message("Poção de Scholar of Yore: 6 Ervas-da-lua, 6 Essências e 5 Águas limpas."); return
