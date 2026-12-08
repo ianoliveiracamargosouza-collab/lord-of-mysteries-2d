@@ -171,8 +171,8 @@ func _create_ui() -> void:
 	hint.anchor_bottom = 1.0
 	hint.offset_left = -300
 	hint.offset_right = 300
-	hint.offset_top = -92
-	hint.offset_bottom = -70
+	hint.offset_top = -132
+	hint.offset_bottom = -110
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", Color(0.9,0.87,0.78))
@@ -201,6 +201,9 @@ func _add_button(parent: Control, title: String, callback: Callable) -> void:
 	parent.add_child(b)
 
 func _build_beyonder_panel() -> void:
+	for old_child in beyonder_panel.get_children():
+		beyonder_panel.remove_child(old_child)
+		old_child.queue_free()
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 5)
 	beyonder_panel.add_child(content)
