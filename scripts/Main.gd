@@ -18,6 +18,8 @@ var zoom_level := 1.0
 var wood := 18
 var food := 12
 var stone := 5
+var scrap := 0
+var crystal := 0
 var base_storage_capacity := 60
 var warehouse_capacity := 120
 var day := 1
@@ -36,6 +38,8 @@ var buildings: Array[Dictionary] = []
 var trees: Array[Vector2] = []
 var rocks: Array[Vector2] = []
 var bushes: Array[Vector2] = []
+var scrap_nodes: Array[Vector2] = []
+var crystal_nodes: Array[Vector2] = []
 var collection_panel: PanelContainer
 var formula_discovered := false
 var lab_unlocked := false
@@ -86,6 +90,8 @@ func _generate_world() -> void:
 	trees.clear()
 	rocks.clear()
 	bushes.clear()
+	scrap_nodes.clear()
+	crystal_nodes.clear()
 	landmarks.clear()
 	for y in range(3, MAP_H - 3):
 		for x in range(3, MAP_W - 3):
@@ -96,11 +102,15 @@ func _generate_world() -> void:
 				rocks.append(Vector2(x * TILE + 16, y * TILE + 16))
 			if (x * 19 + y * 7 + seed_offset) % (37 if current_region == 0 else (29 if current_region == 1 else 23)) == 0:
 				bushes.append(Vector2(x * TILE + 16, y * TILE + 16))
+			if current_region == 1 and (x * 13 + y * 29 + seed_offset) % 83 == 0:
+				scrap_nodes.append(Vector2(x * TILE + 16, y * TILE + 16))
+			if current_region == 2 and (x * 31 + y * 17 + seed_offset) % 47 == 0:
+				crystal_nodes.append(Vector2(x * TILE + 16, y * TILE + 16))
 	if characters.is_empty():
 		characters = [
-			{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "max_hp":100, "downed":false, "job":"Explorador", "selected":true, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "work_anim":0.0, "working":false, "moving":false, "facing":Vector2(1,0), "cargo":{}, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0},
-			{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "max_hp":100, "downed":false, "job":"Coletora", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "work_anim":0.0, "working":false, "moving":false, "facing":Vector2(1,0), "cargo":{}, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0},
-			{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "max_hp":100, "downed":false, "job":"Construtor", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "work_anim":0.0, "working":false, "moving":false, "facing":Vector2(1,0), "cargo":{}, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0}
+			{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "max_hp":100, "downed":false, "job":"Explorador", "specialties":["madeira","pedra","comida","sucata","cristal"], "selected":true, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "work_anim":0.0, "working":false, "moving":false, "facing":Vector2(1,0), "cargo":{}, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0},
+			{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "max_hp":100, "downed":false, "job":"Coletora", "specialties":["madeira","comida","sucata"], "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "work_anim":0.0, "working":false, "moving":false, "facing":Vector2(1,0), "cargo":{}, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0},
+			{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "max_hp":100, "downed":false, "job":"Construtor", "specialties":["madeira","pedra","cristal"], "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "work_anim":0.0, "working":false, "moving":false, "facing":Vector2(1,0), "cargo":{}, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0}
 		]
 	if current_region == 1:
 		for ruin_index in range(11):
@@ -326,7 +336,7 @@ func _status_text() -> String:
 	var stamina_text := ""
 	if not c.is_empty():
 		stamina_text = "\nEstamina %d/%d  •  %s" % [int(c.stamina), int(c.max_stamina), "Beyonder" if c.beyonder else "Humano"]
-	return "Dia %d  •  %02d:00\nMadeira %d   Comida %d   Pedra %d%s\nEstoque %d/%d  •  Erva %d  •  Água %d  •  Essência %d\nFragmentos: %d  •  Evidências: %d\nDigestão: %d%%  •  Controle: %d%%" % [day, int(hour), wood, food, stone, stamina_text, _stored_total(), _storage_capacity(), moon_herb, clean_water, creature_essence, spiritual_fragments, investigation_evidence, int(seer_acting), int(100.0 - loss_of_control)]
+	return "Dia %d  •  %02d:00\nMadeira %d   Comida %d   Pedra %d%s\nSucata %d   Cristal %d\nEstoque %d/%d  •  Erva %d  •  Água %d  •  Essência %d\nFragmentos: %d  •  Evidências: %d\nDigestão: %d%%  •  Controle: %d%%" % [day, int(hour), wood, food, stone, stamina_text, scrap, crystal, _stored_total(), _storage_capacity(), moon_herb, clean_water, creature_essence, spiritual_fragments, investigation_evidence, int(seer_acting), int(100.0 - loss_of_control)]
 
 func _process(delta: float) -> void:
 	if control_mode and controlled_id >= 0:
@@ -514,8 +524,10 @@ func _draw_world() -> void:
 			draw_rect(Rect2(tile_pos, Vector2(TILE, TILE)), ground_color)
 			if current_region == 2 and posmod(x * 7 + y * 11, 17) == 0:
 				draw_circle(tile_pos + Vector2(16, 16), 3.0, Color("#7e9b9a", 0.45))
+				draw_line(tile_pos + Vector2(3, 27), tile_pos + Vector2(14, 19), Color("#111a20", 0.7), 2.0)
 			elif current_region == 1 and posmod(x * 5 + y * 13, 19) == 0:
 				draw_rect(Rect2(tile_pos + Vector2(7, 7), Vector2(18, 2)), Color("#756548", 0.5))
+				draw_rect(Rect2(tile_pos + Vector2(11, 12), Vector2(7, 3)), Color("#25231f", 0.55))
 			var sx: float = float(posmod(x * 13 + y * 7, 23) + 4)
 			var sy: float = float(posmod(x * 5 + y * 17, 21) + 5)
 			draw_rect(Rect2(tile_pos + Vector2(sx, sy), Vector2(2, 2)), Color("#526345", 0.55))
@@ -573,10 +585,31 @@ func _draw_trees() -> void:
 		if not visible_rect.has_point(p):
 			continue
 		draw_circle(p + Vector2(2, 6), 7.0, Color("#101812", 0.35))
-		draw_circle(p, 10, Color("#304c29"))
-		draw_circle(p + Vector2(-5, -3), 6, Color("#4f6931"))
-		draw_circle(p + Vector2(5, -4), 6, Color("#62763a"))
-		draw_circle(p + Vector2(1, 2), 4, Color("#9b7542"))
+		if current_region == 2:
+			draw_circle(p, 10, Color("#344a48"))
+			draw_circle(p + Vector2(-5, -3), 6, Color("#71958a"))
+			draw_circle(p + Vector2(5, -4), 6, Color("#8bb0a0"))
+			draw_circle(p + Vector2(1, 2), 3, Color("#c2d8a1"))
+		else:
+			draw_circle(p, 10, Color("#304c29"))
+			draw_circle(p + Vector2(-5, -3), 6, Color("#4f6931"))
+			draw_circle(p + Vector2(5, -4), 6, Color("#62763a"))
+			draw_circle(p + Vector2(1, 2), 4, Color("#9b7542"))
+	for p in scrap_nodes:
+		if not visible_rect.has_point(p):
+			continue
+		draw_circle(p + Vector2(2, 7), 10, Color("#151512", 0.5))
+		draw_rect(Rect2(p + Vector2(-11, -5), Vector2(21, 11)), Color("#66513c"))
+		draw_rect(Rect2(p + Vector2(-8, -9), Vector2(12, 5)), Color("#8b7659"))
+		draw_line(p + Vector2(-8, -4), p + Vector2(8, 5), Color("#b28d60"), 2.0)
+		draw_line(p + Vector2(8, -7), p + Vector2(-5, 7), Color("#393d3b"), 3.0)
+	for p in crystal_nodes:
+		if not visible_rect.has_point(p):
+			continue
+		draw_circle(p + Vector2(2, 7), 11, Color("#0d171b", 0.55))
+		draw_colored_polygon(PackedVector2Array([p + Vector2(-11, 7), p + Vector2(-7, -5), p + Vector2(-2, -15), p + Vector2(2, -4), p + Vector2(8, -12), p + Vector2(11, 7)]), Color("#426e75"))
+		draw_line(p + Vector2(-2, -12), p + Vector2(-2, 4), Color("#a8e0d8"), 2.0)
+		draw_line(p + Vector2(7, -8), p + Vector2(8, 3), Color("#8dcac5"), 2.0)
 
 func _draw_landmarks() -> void:
 	for landmark in landmarks:
@@ -661,8 +694,10 @@ func _draw_characters() -> void:
 			draw_line(hand_start, tool_tip, Color("#765536"), 2.5)
 			if str(c.get("task", "")) == "madeira":
 				draw_line(tool_tip, tool_tip + Vector2(5, -5), Color("#c2c7bd"), 4.0)
-			elif str(c.get("task", "")) == "pedra":
+			elif str(c.get("task", "")) == "pedra" or str(c.get("task", "")) == "cristal":
 				draw_line(tool_tip, tool_tip + Vector2(-5, -5), Color("#aeb7b2"), 4.0)
+			elif str(c.get("task", "")) == "sucata":
+				draw_line(tool_tip, tool_tip + Vector2(5, -5), Color("#c28b54"), 4.0)
 			else:
 				draw_circle(tool_tip, 3.0, Color("#7b9c45"))
 		else:
@@ -1012,71 +1047,94 @@ func _gather() -> void:
 	var list := collection_panel.get_child(0) as VBoxContainer
 	for child_index in range(list.get_child_count() - 1, 0, -1):
 		list.get_child(child_index).queue_free()
-	var selected_name: String = str(characters[controlled_id].name)
+	var actor: Dictionary = characters[controlled_id]
+	var selected_name: String = str(actor.name)
 	var title: Label = list.get_child(0) as Label
 	title.text = "Coleta: " + selected_name
-	if controlled_id == 0:
-		_add_button(list, "Cortar madeira", func(): _assign_collection("madeira"))
-		_add_button(list, "Quebrar pedra", func(): _assign_collection("pedra"))
-		_add_button(list, "Buscar alimentos", func(): _assign_collection("comida"))
-	elif controlled_id == 1:
-		_add_button(list, "Cortar madeira", func(): _assign_collection("madeira"))
-		_add_button(list, "Buscar alimentos", func(): _assign_collection("comida"))
-	else:
-		_add_button(list, "Cortar madeira", func(): _assign_collection("madeira"))
-		_add_button(list, "Quebrar pedra", func(): _assign_collection("pedra"))
-	_set_message("Escolha o trabalho disponível para %s." % selected_name)
+	var specialty_label := Label.new()
+	specialty_label.text = "Especialidades: " + _specialty_text(actor)
+	specialty_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	list.add_child(specialty_label)
+	var available_tasks: Array[String] = ["madeira", "pedra", "comida", "sucata", "cristal"]
+	var task_labels: Dictionary = {"madeira":"Cortar madeira", "pedra":"Quebrar pedra", "comida":"Buscar alimentos", "sucata":"Vasculhar sucata", "cristal":"Extrair cristais"}
+	for task in available_tasks:
+		if _character_can_collect(actor, task) and not _nodes_for(task).is_empty():
+			_add_button(list, str(task_labels[task]), _assign_collection.bind(task))
+	if list.get_child_count() <= 2:
+		var empty_label := Label.new()
+		empty_label.text = "Nenhum recurso disponível para este personagem nesta região."
+		empty_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		list.add_child(empty_label)
+	_set_message("Escolha uma tarefa compatível com as especialidades de %s." % selected_name)
+
+func _specialty_text(actor: Dictionary) -> String:
+	var names: Dictionary = {"madeira":"madeira", "pedra":"pedra", "comida":"alimentos", "sucata":"sucata", "cristal":"cristais"}
+	var labels: Array[String] = []
+	for specialty in actor.get("specialties", []):
+		labels.append(str(names.get(str(specialty), specialty)))
+	return ", ".join(labels)
+
+func _character_can_collect(actor: Dictionary, kind: String) -> bool:
+	return actor.get("specialties", []).has(kind)
 
 func _nodes_for(kind: String) -> Array[Vector2]:
 	if kind == "madeira":
 		return trees
 	if kind == "pedra":
 		return rocks
-	return bushes
+	if kind == "comida":
+		return bushes
+	if kind == "sucata":
+		return scrap_nodes
+	if kind == "cristal":
+		return crystal_nodes
+	return []
 
 func _assign_collection(kind: String) -> void:
-	if controlled_id == 1 and kind == "pedra":
-		_set_message("Marta é coletora de madeira e alimentos.")
-		return
-	if controlled_id == 2 and kind == "comida":
-		_set_message("Jonas é construtor e coleta materiais de construção.")
+	var actor: Dictionary = characters[controlled_id]
+	if not _character_can_collect(actor, kind):
+		_set_message("%s não tem especialização para coletar %s." % [str(actor.name), kind])
 		return
 	if _nodes_for(kind).is_empty():
-		_set_message("Não há recursos desse tipo no mapa.")
+		_set_message("Não há recursos de %s nesta região." % kind)
 		return
-	characters[controlled_id]["task"] = kind
+	actor["task"] = kind
+	actor["work_timer"] = 0.0
 	collection_panel.visible = false
-	_set_message("%s vai coletar %s." % [characters[controlled_id].name, kind])
+	_set_message("%s iniciou a tarefa contínua: %s." % [str(actor.name), kind])
 
 func _yield_resource(kind: String, target: Vector2 = Vector2.ZERO, actor: Dictionary = {}) -> void:
-	# A carga fica com o trabalhador até ele voltar ao abrigo ou armazém.
+	# Cada região possui materiais próprios e nós físicos removidos após a coleta.
+	var yields: Dictionary = {}
+	match kind:
+		"madeira":
+			yields = {"madeira":3}
+		"pedra":
+			yields = {"pedra":2}
+		"comida":
+			yields = {"comida":2 if current_region != 2 else 1, "erva":1 if current_region == 0 else 0, "agua":1 if current_region == 0 else 0}
+		"sucata":
+			yields = {"sucata":2}
+		"cristal":
+			yields = {"cristal":2, "erva":1}
 	if actor.is_empty():
-		if kind == "madeira":
-			wood += 3
-		elif kind == "pedra":
-			stone += 2
-		else:
-			food += 2
-			moon_herb += 1
-			clean_water += 1
+		for key in yields:
+			_add_resource_to_storage(str(key), int(yields[key]))
 	else:
 		var cargo: Dictionary = actor.get("cargo", {})
-		if kind == "madeira":
-			cargo["madeira"] = int(cargo.get("madeira", 0)) + 3
-		elif kind == "pedra":
-			cargo["pedra"] = int(cargo.get("pedra", 0)) + 2
-		else:
-			cargo["comida"] = int(cargo.get("comida", 0)) + 2
-			cargo["erva"] = int(cargo.get("erva", 0)) + 1
-			cargo["agua"] = int(cargo.get("agua", 0)) + 1
+		for key in yields:
+			cargo[key] = int(cargo.get(key, 0)) + int(yields[key])
 		actor["cargo"] = cargo
-	# Cada ponto é consumido fisicamente do mapa após a coleta.
 	if kind == "madeira" and target != Vector2.ZERO:
 		trees.erase(target)
 	elif kind == "pedra" and target != Vector2.ZERO:
 		rocks.erase(target)
-	elif target != Vector2.ZERO:
+	elif kind == "comida" and target != Vector2.ZERO:
 		bushes.erase(target)
+	elif kind == "sucata" and target != Vector2.ZERO:
+		scrap_nodes.erase(target)
+	elif kind == "cristal" and target != Vector2.ZERO:
+		crystal_nodes.erase(target)
 	if status_label != null:
 		status_label.text = _status_text()
 	queue_redraw()
@@ -1088,7 +1146,23 @@ func _cargo_total(cargo: Dictionary) -> int:
 	return total
 
 func _stored_total() -> int:
-	return wood + stone + food + moon_herb + clean_water + creature_essence
+	return wood + stone + food + scrap + crystal + moon_herb + clean_water + creature_essence
+
+func _add_resource_to_storage(kind: String, amount: int) -> void:
+	if kind == "madeira":
+		wood += amount
+	elif kind == "pedra":
+		stone += amount
+	elif kind == "comida":
+		food += amount
+	elif kind == "sucata":
+		scrap += amount
+	elif kind == "cristal":
+		crystal += amount
+	elif kind == "erva":
+		moon_herb += amount
+	elif kind == "agua":
+		clean_water += amount
 
 func _storage_capacity() -> int:
 	var capacity := base_storage_capacity
@@ -1114,7 +1188,7 @@ func _storage_position(region_id: int, from_pos: Vector2) -> Vector2:
 func _deposit_cargo(actor: Dictionary) -> void:
 	var cargo: Dictionary = actor.get("cargo", {})
 	var free_space: int = maxi(0, _storage_capacity() - _stored_total())
-	var keys: Array[String] = ["madeira", "pedra", "comida", "erva", "agua"]
+	var keys: Array[String] = ["madeira", "pedra", "comida", "sucata", "cristal", "erva", "agua"]
 	for key in keys:
 		if free_space <= 0:
 			break
@@ -1126,6 +1200,10 @@ func _deposit_cargo(actor: Dictionary) -> void:
 			stone += accepted
 		elif key == "comida":
 			food += accepted
+		elif key == "sucata":
+			scrap += accepted
+		elif key == "cristal":
+			crystal += accepted
 		elif key == "erva":
 			moon_herb += accepted
 		elif key == "agua":
@@ -1270,6 +1348,12 @@ func _can_place_building(center: Vector2, size: Vector2) -> bool:
 		if candidate.has_point(resource_pos):
 			return false
 	for resource_pos in bushes:
+		if candidate.has_point(resource_pos):
+			return false
+	for resource_pos in scrap_nodes:
+		if candidate.has_point(resource_pos):
+			return false
+	for resource_pos in crystal_nodes:
 		if candidate.has_point(resource_pos):
 			return false
 	return true
