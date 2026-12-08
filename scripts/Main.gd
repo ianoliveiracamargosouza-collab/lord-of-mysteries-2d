@@ -402,7 +402,12 @@ func _build_beyonder_panel() -> void:
 	passive_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(passive_body)
 	var acting_status := Label.new()
-	acting_status.text = "Atuação: investigue vestígios, faça deduções e use a adivinhação. Digestão atual: %d%%." % int(seer_acting)
+	var acting_value: float = seer_acting
+	if sequence_number == 8: acting_value = clown_acting
+	elif sequence_number == 7: acting_value = magician_acting
+	elif sequence_number == 6: acting_value = marionettist_acting
+	elif sequence_number == 5: acting_value = bizarro_acting
+	acting_status.text = "Digestão da sequência atual: %d%%." % int(acting_value)
 	acting_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(acting_status)
 	var divination_button := Button.new()
@@ -423,7 +428,7 @@ func _toggle_beyonder_panel() -> void:
 func _on_beyonder_skill_toggled(enabled: bool, skill: String) -> void:
 	if enabled:
 		if equipped_beyonder_skills.size() >= 11:
-			_set_message("O Vidente pode equipar no máximo 2 habilidades ativas nesta sequência.")
+			_set_message("Você atingiu o limite de habilidades ativas disponíveis.")
 			_build_beyonder_panel()
 			return
 		if not equipped_beyonder_skills.has(skill):
@@ -1993,7 +1998,7 @@ func _start_spirit_threads() -> void:
 		return
 	var thread_cost: float = 18.0 if actor_sequence <= 4 else 24.0
 	if float(actor.get("spirituality", 100.0)) < thread_cost:
-		_set_message("Espiritualidade insuficiente: são necessários 24 pontos.")
+		_set_message("Espiritualidade insuficiente: são necessários %.0f pontos." % thread_cost)
 		return
 	actor["spirituality"] = float(actor.get("spirituality", 100.0)) - thread_cost
 	spirit_thread_targeting = true
@@ -2033,7 +2038,7 @@ func _update_marionettes(delta: float) -> void:
 			continue
 		puppet["attack_cooldown"] = maxf(0.0, float(puppet.get("attack_cooldown", 0.0)) - delta)
 		var actor_pos: Vector2 = characters[controlled_id].pos
-		if str(puppet.get("mode", "seguir")) == "atacar" and not creature_defeated:
+		if str(puppet.get("mode", "seguir")) in ["atacar", "remoto"] and not creature_defeated:
 			if puppet.pos.distance_to(creature_pos) > 48.0:
 				puppet.pos = puppet.pos.move_toward(creature_pos, 105.0 * delta)
 			elif float(puppet.get("attack_cooldown", 0.0)) <= 0.0:
