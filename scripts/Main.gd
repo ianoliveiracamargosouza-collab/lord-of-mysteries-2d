@@ -1583,7 +1583,8 @@ func _recruit_world_npc(npc_index: int) -> void:
 	var forest_recruit: bool = int(npc.region) == 0
 	var food_cost: int = 8
 	var material_cost: int = 4 if forest_recruit else 5
-	if food < food_cost or (wood < material_cost if forest_recruit else scrap < material_cost):
+	var has_materials: bool = wood >= material_cost if forest_recruit else scrap >= material_cost
+	if food < food_cost or not has_materials:
 		_set_message("Você precisa de %d comida e %d %s para convencer %s." % [food_cost, material_cost, "madeira" if forest_recruit else "sucata", str(npc.name)])
 		return
 	food -= food_cost
