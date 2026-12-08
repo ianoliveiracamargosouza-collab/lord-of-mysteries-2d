@@ -12,7 +12,7 @@ Abra `project.godot` no Godot 4.4.1 ou superior e pressione F6/F5.
 
 ## Controles
 - PC: WASD/setas para mover; Espaço/Enter para atacar.
-- Android: exportação automatizada disponível pelo GitHub Actions; controles touch completos serão adicionados na próxima etapa.
+- Android: botões touch direcionais e botão de ataque aparecem automaticamente em dispositivos móveis.
 
 ## Licença
 Os gráficos desta base são desenhados por código, sem assets externos. Código sob MIT; ver LICENSE.
