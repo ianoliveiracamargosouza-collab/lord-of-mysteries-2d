@@ -78,11 +78,40 @@ func add_xp(amount: int) -> bool:
 	return gained_level
 
 func add_item(item_name: String, amount: int) -> void:
-	inventory[item_name] = int(inventory.get(item_name, 0)) + amount
+	inventory[item_name] = maxi(0, int(inventory.get(item_name, 0)) + amount)
 	stats_changed.emit()
 
 func get_health() -> int:
 	return health
+
+func get_save_data() -> Dictionary:
+	return {
+		"position_x": global_position.x,
+		"position_y": global_position.y,
+		"max_health": max_health,
+		"health": health,
+		"attack_damage": attack_damage,
+		"potion_count": potion_count,
+		"level": level,
+		"xp": xp,
+		"xp_to_next": xp_to_next,
+		"inventory": inventory.duplicate(true)
+	}
+
+func load_save_data(data: Dictionary) -> void:
+	global_position = Vector2(float(data.get("position_x", 180.0)), float(data.get("position_y", 390.0)))
+	max_health = maxi(1, int(data.get("max_health", 100)))
+	health = clampi(int(data.get("health", max_health)), 0, max_health)
+	attack_damage = maxi(1, int(data.get("attack_damage", 2)))
+	potion_count = maxi(0, int(data.get("potion_count", 3)))
+	level = maxi(1, int(data.get("level", 1)))
+	xp = maxi(0, int(data.get("xp", 0)))
+	xp_to_next = maxi(1, int(data.get("xp_to_next", 5 + level * 3)))
+	var saved_inventory: Variant = data.get("inventory", {})
+	if saved_inventory is Dictionary:
+		for key in saved_inventory:
+			inventory[str(key)] = maxi(0, int(saved_inventory[key]))
+	stats_changed.emit()
 
 func _draw() -> void:
 	var tint := Color(0.28, 0.75, 0.78) if invulnerability <= 0.0 else Color(1, 0.35, 0.35)
@@ -93,7 +122,6 @@ func _draw() -> void:
 	draw_rect(Rect2(-8, 10, 6, 7), Color(0.18, 0.2, 0.3))
 	draw_rect(Rect2(2, 10, 6, 7), Color(0.18, 0.2, 0.3))
 	if attack_cooldown > 0.25:
-		var blade := Rect2(facing * 20.0 - Vector2(3, 3), Vector2(24, 6))
 		draw_set_transform(Vector2.ZERO, facing.angle())
 		draw_rect(Rect2(10, -3, 25, 6), Color(0.8, 0.82, 0.9))
 		draw_set_transform(Vector2.ZERO, 0.0)
