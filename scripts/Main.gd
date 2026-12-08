@@ -526,6 +526,11 @@ func _draw_characters() -> void:
 			var stamina_ratio: float = float(c.stamina) / maxf(1.0, float(c.max_stamina))
 			draw_rect(Rect2(p + Vector2(-12, 17), Vector2(24, 3)), Color("#182019"))
 			draw_rect(Rect2(p + Vector2(-12, 17), Vector2(24 * stamina_ratio, 3)), Color("#d5bd69") if not bool(c.beyonder) else Color("#70c7bd"))
+			var hp_ratio: float = float(c.hp) / maxf(1.0, float(c.get("max_hp", 100)))
+			draw_rect(Rect2(p + Vector2(-12, 22), Vector2(24, 3)), Color("#271b1b"))
+			draw_rect(Rect2(p + Vector2(-12, 22), Vector2(24 * hp_ratio, 3)), Color("#c94f54"))
+			if bool(c.get("downed", false)):
+				draw_string(ThemeDB.fallback_font, p + Vector2(-24, 39), "CAÍDO", HORIZONTAL_ALIGNMENT_CENTER, 48, 10, Color("#f28b82"))
 
 func _spiritual_vision() -> void:
 	if not bool(characters[controlled_id].get("beyonder", false)) or str(characters[controlled_id].get("pathway", "")) != "Vidente":
