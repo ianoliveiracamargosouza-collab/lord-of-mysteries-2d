@@ -994,7 +994,10 @@ func _open_formula_notebook() -> void:
 	var potion_state := "não preparada"
 	if potion_brewed:
 		potion_state = "pronta para consumo"
-	var note := "CADERNO DE FÓRMULAS\nVidente — Sequência 9: %s\nLaboratório: %s\nPoção: %s\n\nReceita experimental do jogo:\n2 Ervas-da-lua + 1 Água limpa + 1 Essência de criatura.\n\nErvas e água: tarefa Buscar alimentos.\nEssência: criatura sobrenatural derrotada.\n\nEsta receita é adaptação de gameplay, não receita canônica confirmada." % [formula_state, lab_state, potion_state]
+	var recipe_text := "Fórmula ainda não decifrada. Reúna anotações e use Pesquisar."
+	if formula_discovered:
+		recipe_text = "Receita experimental do jogo: 2 Ervas-da-lua + 1 Água limpa + 1 Essência de criatura.\nErvas e água: tarefa Buscar alimentos. Essência: criatura sobrenatural derrotada.\nÉ uma adaptação de gameplay, não uma receita canônica confirmada."
+	var note := "CADERNO DE FÓRMULAS\nVidente — Sequência 9: %s\nLaboratório: %s\nPoção: %s\n\n%s" % [formula_state, lab_state, potion_state, recipe_text]
 	_set_message(note)
 
 func _research() -> void:
@@ -1005,7 +1008,7 @@ func _research() -> void:
 		wood -= 4
 		stone -= 2
 		formula_discovered = true
-		_set_message("Fórmula descoberta: Vidente — Sequência 9. Ingredientes: erva-da-lua, água limpa e fragmento de criatura.")
+		_set_message("Fórmula descoberta: Vidente — Sequência 9. Ingredientes: Erva-da-lua, Água limpa e Essência de criatura.")
 	elif not lab_unlocked:
 		if wood < 6 or stone < 4:
 			_set_message("Fórmula descoberta! Junte 6 madeiras e 4 pedras para desbloquear o laboratório.")
