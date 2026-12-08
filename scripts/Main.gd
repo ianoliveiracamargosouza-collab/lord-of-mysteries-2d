@@ -87,6 +87,17 @@ var skill_action_bar: HBoxContainer
 var equipped_beyonder_skills: Array[String] = []
 var available_beyonder_skills: Array[String] = ["Visão Espiritual", "Adivinhação"]
 var clown_acting := 0.0
+var magician_acting := 0.0
+var remembered_identity := ""
+var remembered_identity_role := ""
+var remembered_identity_color := Color("#8b8b8b")
+var active_disguise := ""
+var active_disguise_role := ""
+var active_disguise_color := Color("#8b8b8b")
+var body_alteration_active := false
+var disguise_suspicion := 0.0
+var archive_unlocked := false
+var archive_read := false
 var paper_substitution_cooldown := 0.0
 var flame_circle_cooldown := 0.0
 var flame_circle_time := 0.0
@@ -371,8 +382,10 @@ func _build_beyonder_panel() -> void:
 		passive_body.text = "PASSIVAS: Intuição Espiritual — seta aponta para ameaça próxima; Espiritualidade Aprimorada — reserva espiritual maior."
 	elif sequence_number == 8:
 		passive_body.text = "PASSIVAS: Esquiva Instintiva — 20% de chance de desviar; Agilidade Sobrenatural — mais velocidade e menos gasto de estamina."
-	else:
+	elif sequence_number == 7:
 		passive_body.text = "PASSIVAS: Corpo de Mágico — controle corporal superior; Reflexos Aprimorados — reação e esquiva melhores."
+	else:
+		passive_body.text = "PASSIVAS: Memória de Aparência — memoriza rostos e vozes observados; Controle Corporal — equilíbrio, flexibilidade e movimentos precisos."
 	passive_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(passive_body)
 	var acting_status := Label.new()
@@ -396,7 +409,7 @@ func _toggle_beyonder_panel() -> void:
 
 func _on_beyonder_skill_toggled(enabled: bool, skill: String) -> void:
 	if enabled:
-		if equipped_beyonder_skills.size() >= 5:
+		if equipped_beyonder_skills.size() >= 7:
 			_set_message("O Vidente pode equipar no máximo 2 habilidades ativas nesta sequência.")
 			_build_beyonder_panel()
 			return
@@ -436,12 +449,17 @@ func _use_beyonder_skill(skill: String) -> void:
 			_cast_flame_circle()
 		"Substituição de Papel":
 			_cast_paper_substitution()
+		"Transformação Facial":
+			_toggle_facial_disguise()
+		"Mudança Corporal":
+			_toggle_body_alteration()
 
 func _sequence_title(sequence_number: int) -> String:
 	match sequence_number:
 		9: return "Vidente"
 		8: return "Palhaço"
 		7: return "Mágico"
+		6: return "Sem Rosto"
 	return "Desconhecida"
 
 func _skills_for_sequence(sequence_number: int) -> Array[String]:
@@ -450,6 +468,9 @@ func _skills_for_sequence(sequence_number: int) -> Array[String]:
 	if sequence_number <= 7:
 		result.append("Círculo de Chamas")
 		result.append("Substituição de Papel")
+	if sequence_number <= 6:
+		result.append("Transformação Facial")
+		result.append("Mudança Corporal")
 	return result
 
 func _cast_flame_circle() -> void:
@@ -490,6 +511,7 @@ func _process(delta: float) -> void:
 	hour += delta * 0.18
 	spiritual_vision_time = maxf(0.0, spiritual_vision_time - delta)
 	flame_circle_time = maxf(0.0, flame_circle_time - delta)
+	disguise_suspicion = maxf(0.0, disguise_suspicion - delta * 1.5)
 	flame_circle_cooldown = maxf(0.0, flame_circle_cooldown - delta)
 	paper_substitution_cooldown = maxf(0.0, paper_substitution_cooldown - delta)
 	if flame_circle_time > 0.0 and not creature_defeated and characters[controlled_id].pos.distance_to(creature_pos) < 100.0:
@@ -809,6 +831,8 @@ func _draw_buildings() -> void:
 
 func _character_title(c: Dictionary) -> String:
 	var title: String = str(c.name)
+	if int(c.get("id", -1)) == controlled_id and active_disguise != "":
+		return "%s (disfarçado)" % active_disguise
 	if bool(c.get("beyonder", false)):
 		var pathway: String = str(c.get("pathway", "Desconhecido"))
 		var sequence_number: int = int(c.get("sequence", 9))
@@ -824,8 +848,11 @@ func _draw_characters() -> void:
 		var anim_phase: float = float(c.get("work_anim", 0.0)) * (9.0 if bool(c.get("working", false)) else 5.0)
 		var walk_bob: float = sin(anim_phase) * 1.8 if bool(c.get("moving", false)) else 0.0
 		var body_pos := p + Vector2(0, walk_bob)
-		draw_rect(Rect2(body_pos + Vector2(-6, -7), Vector2(12, 17)), c.color)
-		draw_rect(Rect2(body_pos + Vector2(-6, -7), Vector2(12, 4)), c.color.darkened(0.28))
+		var outfit_color: Color = c.color
+		if int(c.get("id", -1)) == controlled_id and active_disguise != "":
+			outfit_color = active_disguise_color
+		draw_rect(Rect2(body_pos + Vector2(-6, -7), Vector2(12, 17)), outfit_color)
+		draw_rect(Rect2(body_pos + Vector2(-6, -7), Vector2(12, 4)), outfit_color.darkened(0.28))
 		var leg_swing: float = sin(anim_phase) * 3.0 if bool(c.get("moving", false)) else 0.0
 		draw_line(body_pos + Vector2(-3, 8), body_pos + Vector2(-4 - leg_swing, 16), Color("#332c27"), 3.0)
 		draw_line(body_pos + Vector2(3, 8), body_pos + Vector2(4 + leg_swing, 16), Color("#332c27"), 3.0)
@@ -977,7 +1004,8 @@ func _try_collect_spiritual_clue(p: Vector2) -> bool:
 			tracked_clue = Vector2(-1, -1)
 			if bool(characters[controlled_id].get("beyonder", false)) and str(characters[controlled_id].get("pathway", "")) == "Tolo":
 				if int(characters[controlled_id].get("sequence", 9)) == 9: seer_acting = minf(100.0, seer_acting + 8.0)
-				else: clown_acting = minf(100.0, clown_acting + 8.0)
+				elif int(characters[controlled_id].get("sequence", 9)) == 8: clown_acting = minf(100.0, clown_acting + 8.0)
+				elif int(characters[controlled_id].get("sequence", 9)) == 7: magician_acting = minf(100.0, magician_acting + 8.0)
 				_set_message("Você investigou o vestígio como um Vidente: +1 fragmento, +1 evidência e Digestão +8%.")
 			else:
 				_set_message("Você encontrou um vestígio oculto: +1 fragmento e +1 evidência. Continue investigando para decifrar as anotações.")
@@ -1162,7 +1190,8 @@ func _on_creature_defeated(beyonder_kill: bool) -> void:
 	investigation_evidence += 1
 	if bool(characters[controlled_id].get("beyonder", false)) and str(characters[controlled_id].get("pathway", "")) == "Tolo":
 		if int(characters[controlled_id].get("sequence", 9)) == 9: seer_acting = minf(100.0, seer_acting + 10.0)
-		else: clown_acting = minf(100.0, clown_acting + 10.0)
+		elif int(characters[controlled_id].get("sequence", 9)) == 8: clown_acting = minf(100.0, clown_acting + 10.0)
+		elif int(characters[controlled_id].get("sequence", 9)) == 7: magician_acting = minf(100.0, magician_acting + 10.0)
 	var essence_chance: float = 0.70 if current_region == 2 else (0.55 if current_region == 1 else 0.40)
 	if first_fallen_beyonder:
 		_set_message("O Beyonder Descontrolado caiu. Ele deixou uma MOCHILA no chão. Aproxime-se e toque nela para examinar o conteúdo.")
@@ -1722,10 +1751,17 @@ func _initialize_world_npcs() -> void:
 		{"name":"Elias", "region":0, "pos":Vector2(820, 620), "role":"Recruta", "color":Color("#6e8291"), "dialogue":"Sou um lenhador de Tingen. Perdi meu grupo na floresta. Posso ajudar a reconstruir o abrigo se houver comida e ferramentas." ,"recruited":false},
 		{"name":"Nara", "region":1, "pos":Vector2(420, 1430), "role":"Comerciante", "color":Color("#b18b55"), "dialogue":"Viajo entre os povoados recolhendo materiais. Troco suprimentos por sucata e cristais." ,"recruited":false},
 		{"name":"Alda", "region":1, "pos":Vector2(600, 1510), "role":"Recruta", "color":Color("#8c718d"), "dialogue":"Conheço os caminhos da vila e sei identificar ervas. Não vou me juntar a qualquer grupo: preciso ver que vocês conseguem sobreviver." ,"recruited":false},
-		{"name":"O Homem Misterioso", "region":1, "pos":Vector2(900, 1280), "role":"Mentor do Tolo", "color":Color("#39364d"), "dialogue":"O caminho do Tolo ainda guarda muitos segredos.", "recruited":false}
+		{"name":"O Homem Misterioso", "region":1, "pos":Vector2(900, 1280), "role":"Mentor do Tolo", "color":Color("#39364d"), "dialogue":"O caminho do Tolo ainda guarda muitos segredos.", "recruited":false},
+		{"name":"Darian", "region":1, "pos":Vector2(1840, 1460), "role":"Guarda da Cidade", "color":Color("#536b78"), "dialogue":"O arquivo da cidade está fechado. Apenas funcionários e membros autorizados podem passar.", "recruited":false},
+		{"name":"Silas", "region":1, "pos":Vector2(2320, 1460), "role":"Agente da Facção", "color":Color("#725b83"), "dialogue":"Não deveria estar falando comigo aqui. Há coisas escondidas nos registros da cidade.", "recruited":false}
 	]
 
 func _draw_world_npcs() -> void:
+	if current_region == 1:
+		draw_rect(Rect2(Vector2(2820, 1390), Vector2(170, 140)), Color("#37313b"))
+		draw_rect(Rect2(Vector2(2832, 1402), Vector2(146, 116)), Color("#51475a"))
+		draw_rect(Rect2(Vector2(2880, 1440), Vector2(50, 90)), Color("#211d29"))
+		draw_string(ThemeDB.fallback_font, Vector2(2800, 1372), "ARQUIVO RESTRITO", HORIZONTAL_ALIGNMENT_CENTER, 210, 13, Color("#e8d3a5"))
 	for npc in world_npcs:
 		if int(npc.get("region", 0)) != current_region or bool(npc.get("recruited", false)):
 			continue
@@ -1793,7 +1829,17 @@ func _open_npc_interaction(npc_index: int) -> void:
 	dialogue.text = str(npc.dialogue)
 	dialogue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(dialogue)
-	if str(npc.role) == "Mentor do Tolo":
+	if bool(characters[controlled_id].get("beyonder", false)) and str(characters[controlled_id].get("pathway", "")) == "Tolo" and int(characters[controlled_id].get("sequence", 10)) == 6:
+		var observe_button := Button.new()
+		observe_button.text = "Observar e memorizar identidade"
+		observe_button.pressed.connect(_remember_npc_identity.bind(npc_index))
+		content.add_child(observe_button)
+	if str(npc.role) == "Guarda da Cidade":
+		var checkpoint_button := Button.new()
+		checkpoint_button.text = "Passar pelo posto de controle"
+		checkpoint_button.pressed.connect(_attempt_guard_checkpoint)
+		content.add_child(checkpoint_button)
+	elif str(npc.role) == "Mentor do Tolo":
 		var mentor_button := Button.new()
 		if not bool(characters[controlled_id].get("beyonder", false)) or str(characters[controlled_id].get("pathway", "")) != "Tolo":
 			mentor_button.text = "Conversar"
@@ -1804,6 +1850,9 @@ func _open_npc_interaction(npc_index: int) -> void:
 		elif int(characters[controlled_id].get("sequence", 10)) == 8:
 			mentor_button.text = "Pedir orientação — Sequência 7"
 			mentor_button.pressed.connect(_mentor_sequence_seven)
+		elif int(characters[controlled_id].get("sequence", 10)) == 7:
+			mentor_button.text = "Pedir poção — Sequência 6"
+			mentor_button.pressed.connect(_mentor_sequence_six)
 		else:
 			mentor_button.text = "Você já recebeu minha orientação"
 		content.add_child(mentor_button)
@@ -1857,6 +1906,116 @@ func _mentor_sequence_seven() -> void:
 	equipped_beyonder_skills = ["Visão Espiritual", "Adivinhação", "Acrobacia", "Círculo de Chamas", "Substituição de Papel"]
 	_build_beyonder_panel(); _rebuild_skill_action_bar()
 	_set_message("Com a ajuda do mentor, você preparou a poção de Mágico — Sequência 7!")
+
+
+func _remember_npc_identity(npc_index: int) -> void:
+	if npc_index < 0 or npc_index >= world_npcs.size():
+		return
+	var npc: Dictionary = world_npcs[npc_index]
+	remembered_identity = str(npc.get("name", ""))
+	remembered_identity_role = str(npc.get("role", ""))
+	remembered_identity_color = npc.get("color", Color("#8b8b8b"))
+	_set_message("Você memorizou o rosto, a voz e os trejeitos de %s. Agora pode reproduzir essa identidade." % remembered_identity)
+
+func _toggle_facial_disguise() -> void:
+	if int(characters[controlled_id].get("sequence", 10)) != 6:
+		_set_message("A Transformação Facial exige a Sequência 6 — Sem Rosto.")
+		return
+	if active_disguise != "":
+		active_disguise = ""
+		active_disguise_role = ""
+		body_alteration_active = false
+		_set_message("Você desfez o disfarce e voltou à sua aparência.")
+		queue_redraw()
+		return
+	if remembered_identity == "":
+		_set_message("Observe e memorize primeiro a aparência de um NPC.")
+		return
+	active_disguise = remembered_identity
+	active_disguise_role = remembered_identity_role
+	active_disguise_color = remembered_identity_color
+	disguise_suspicion = 0.0
+	_set_message("Você assumiu a identidade de %s." % active_disguise)
+	queue_redraw()
+
+func _toggle_body_alteration() -> void:
+	if int(characters[controlled_id].get("sequence", 10)) != 6:
+		_set_message("A Mudança Corporal exige a Sequência 6 — Sem Rosto.")
+		return
+	if active_disguise == "":
+		_set_message("Use primeiro a Transformação Facial para assumir uma identidade.")
+		return
+	body_alteration_active = not body_alteration_active
+	if body_alteration_active:
+		_set_message("Você ajustou altura, voz e postura para combinar melhor com o disfarce. A suspeita cresce mais lentamente.")
+	else:
+		_set_message("Você desfez os ajustes corporais.")
+	queue_redraw()
+
+func _attempt_guard_checkpoint() -> void:
+	if active_disguise == "":
+		disguise_suspicion = minf(100.0, disguise_suspicion + 30.0)
+		_set_message("O guarda barrou sua passagem. Você não tem autorização. Suspeita: %d%%." % int(disguise_suspicion))
+		return
+	if active_disguise_role != "Agente da Facção" and active_disguise_role != "Guarda da Cidade":
+		disguise_suspicion = minf(100.0, disguise_suspicion + (15.0 if body_alteration_active else 25.0))
+		_set_message("O guarda percebe que sua identidade não tem autorização. Suspeita: %d%%." % int(disguise_suspicion))
+		if disguise_suspicion >= 100.0:
+			active_disguise = ""
+			active_disguise_role = ""
+			body_alteration_active = false
+			disguise_suspicion = 55.0
+			_set_message("Seu disfarce foi descoberto! O guarda agora está alerta.")
+		return
+	if disguise_suspicion >= 75.0:
+		_set_message("O guarda está desconfiado demais para deixar você passar. Afaste-se e espere a suspeita diminuir.")
+		return
+	archive_unlocked = true
+	disguise_suspicion = minf(100.0, disguise_suspicion + (5.0 if body_alteration_active else 12.0))
+	_set_message("O guarda reconheceu a identidade de %s e liberou o acesso ao arquivo." % active_disguise)
+
+func _interact_restricted_archive() -> void:
+	if characters[controlled_id].pos.distance_to(Vector2(2900, 1460)) > 150.0:
+		_set_message("Aproxime-se do arquivo para examinar a entrada.")
+		return
+	if not archive_unlocked:
+		disguise_suspicion = minf(100.0, disguise_suspicion + 10.0)
+		_set_message("A porta do arquivo está trancada. O guarda exige autorização.")
+		return
+	if archive_read:
+		_set_message("Você já examinou os registros secretos deste arquivo.")
+		return
+	archive_read = true
+	investigation_evidence += 3
+	spiritual_fragments += 2
+	moon_herb += 1
+	magician_acting = minf(100.0, magician_acting + 15.0)
+	_set_message("Infiltração concluída! Você encontrou registros de uma facção, 3 evidências, 2 fragmentos e 1 Erva-da-lua.")
+	if status_label != null:
+		status_label.text = _status_text()
+	queue_redraw()
+
+func _mentor_sequence_six() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	if magician_acting < 100.0:
+		_set_message("O mentor diz: digira a poção de Mágico e demonstre que entende a arte da atuação primeiro.")
+		return
+	if moon_herb < 3 or creature_essence < 3 or clean_water < 2:
+		_set_message("Para preparar a poção de Sem Rosto, reúna 3 Ervas-da-lua, 3 Essências de criatura e 2 Águas limpas.")
+		return
+	moon_herb -= 3
+	creature_essence -= 3
+	clean_water -= 2
+	actor["sequence"] = 6
+	actor["max_stamina"] = 240.0
+	actor["stamina"] = 240.0
+	actor["spirituality"] = 180.0
+	equipped_beyonder_skills = ["Visão Espiritual", "Adivinhação", "Acrobacia", "Círculo de Chamas", "Substituição de Papel", "Transformação Facial", "Mudança Corporal"]
+	_build_beyonder_panel()
+	_rebuild_skill_action_bar()
+	_set_message("Poção de Sem Rosto — Sequência 6 consumida! Observe NPCs para memorizar identidades e infiltre-se no arquivo da cidade.")
+	if status_label != null:
+		status_label.text = _status_text()
 
 func _recruit_world_npc(npc_index: int) -> void:
 	if npc_index < 0 or npc_index >= world_npcs.size():
@@ -1933,6 +2092,9 @@ func _handle_world_click(p: Vector2) -> void:
 			if control_mode:
 				_set_message("Agora você controla %s." % characters[i].name)
 			return
+	if current_region == 1 and p.distance_to(Vector2(2900, 1460)) <= 105.0:
+		_interact_restricted_archive()
+		return
 	if _try_collect_spiritual_clue(p):
 		return
 	if current_region < region_names.size() - 1 and p.x >= WORLD_W - 100.0 and absf(p.y - WORLD_H * 0.5) < 100.0:
