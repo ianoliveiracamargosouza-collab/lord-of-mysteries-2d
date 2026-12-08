@@ -38,7 +38,12 @@ jobs:
       - name: Validate GDScript scripts
         run: |
           GODOT="$HOME/.local/share/godot/godot_executable/Godot_v4.4.1-stable_linux.x86_64"
-          "$GODOT" --headless --editor --path . --quit
+          set -o pipefail
+          "$GODOT" --headless --editor --path . --quit 2>&1 | tee /tmp/godot-validation.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-validation.log; then
+            echo "Foram encontrados erros nos scripts GDScript."
+            exit 1
+          fi
 
       - name: Locate and prepare APK
         run: |
