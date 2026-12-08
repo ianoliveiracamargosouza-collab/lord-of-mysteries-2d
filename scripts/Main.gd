@@ -1,12 +1,17 @@
 extends Node2D
 
 const TILE := 32
-const MAP_W := 44
-const MAP_H := 30
+const MAP_W := 128
+const MAP_H := 96
 const WORLD_W := MAP_W * TILE
 const WORLD_H := MAP_H * TILE
 
 var camera_pos := Vector2(704, 480)
+var current_region := 0
+var region_names: Array[String] = ["Floresta de Tingen", "Vila Abandonada", "Cavernas Sobrenaturais"]
+var region_creature_hp: Array[int] = [60, 85, 110]
+var region_creature_defeated: Array[bool] = [false, false, false]
+var region_label: Label
 var zoom_level := 1.0
 var wood := 18
 var food := 12
@@ -63,7 +68,7 @@ var intuition_warning_cooldown := 0.0
 
 func _ready() -> void:
 	_generate_world()
-	spiritual_clues = [Vector2(500, 310), Vector2(980, 420), Vector2(1180, 720), Vector2(420, 780)]
+	spiritual_clues = [Vector2(500, 310), Vector2(980, 420), Vector2(1180, 720), Vector2(420, 780), Vector2(1850, 1160), Vector2(2780, 2040), Vector2(3450, 2700)]
 	_create_ui()
 	queue_redraw()
 
@@ -73,20 +78,21 @@ func _generate_world() -> void:
 	bushes.clear()
 	for y in range(3, MAP_H - 3):
 		for x in range(3, MAP_W - 3):
-			if (x * 17 + y * 31) % 13 == 0 and not (x > 16 and x < 28 and y > 10 and y < 21):
+			var seed_offset: int = current_region * 41
+			if (x * 17 + y * 31 + seed_offset) % (12 if current_region == 0 else 10) == 0 and not (current_region == 0 and x > 16 and x < 28 and y > 10 and y < 21):
 				trees.append(Vector2(x * TILE + 16, y * TILE + 16))
-			if (x * 23 + y * 11) % 47 == 0:
+			if (x * 23 + y * 11 + seed_offset) % (43 if current_region == 0 else 31) == 0:
 				rocks.append(Vector2(x * TILE + 16, y * TILE + 16))
-			if (x * 19 + y * 7) % 37 == 0:
+			if (x * 19 + y * 7 + seed_offset) % (37 if current_region == 0 else 29) == 0:
 				bushes.append(Vector2(x * TILE + 16, y * TILE + 16))
-	characters = [
-		{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "max_hp":100, "downed":false, "job":"Explorador", "selected":true, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "pathway":"", "sequence":10},
-		{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "max_hp":100, "downed":false, "job":"Coletora", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "sequence":10},
-		{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "max_hp":100, "downed":false, "job":"Construtor", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "sequence":10}
-	]
-	buildings = [
-		{"kind":"Abrigo", "pos":Vector2(704, 544), "size":Vector2(96,64), "color":Color(0.35,0.27,0.22)}
-	]
+	if characters.is_empty():
+		characters = [
+			{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "max_hp":100, "downed":false, "job":"Explorador", "selected":true, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0},
+			{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "max_hp":100, "downed":false, "job":"Coletora", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0},
+			{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "max_hp":100, "downed":false, "job":"Construtor", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0}
+		]
+	if buildings.is_empty():
+		buildings = [{"kind":"Abrigo", "pos":Vector2(704, 544), "size":Vector2(96,64), "color":Color(0.35,0.27,0.22), "region":0}]
 
 func _create_ui() -> void:
 	ui = CanvasLayer.new()
@@ -100,15 +106,21 @@ func _create_ui() -> void:
 	status_label.add_theme_font_size_override("font_size", 16)
 	top.add_child(status_label)
 
+	region_label = Label.new()
+	region_label.text = "REGIÃO 1/3  •  " + region_names[current_region].to_upper()
+	region_label.position = Vector2(360, 18)
+	region_label.add_theme_font_size_override("font_size", 16)
+	region_label.add_theme_color_override("font_color", Color(0.91,0.84,0.68))
+	ui.add_child(region_label)
 	var info := Label.new()
-	info.text = "PRIMEIRO ABRIGO  •  FLORESTA DE TINGEN"
+	info.text = "EXPLORAÇÃO  •  SAÍDA À DIREITA"
 	info.position = Vector2(360, 18)
 	info.add_theme_font_size_override("font_size", 16)
 	info.add_theme_color_override("font_color", Color(0.91,0.84,0.68))
 	ui.add_child(info)
 
 	var zoom_panel := PanelContainer.new()
-	zoom_panel.position = Vector2(850, 12)
+	zoom_panel.position = Vector2(770, 12)
 	ui.add_child(zoom_panel)
 	var zoom_buttons := HBoxContainer.new()
 	zoom_panel.add_child(zoom_buttons)
@@ -122,6 +134,16 @@ func _create_ui() -> void:
 	zoom_in_button.custom_minimum_size = Vector2(42, 40)
 	zoom_in_button.pressed.connect(_zoom_in)
 	zoom_buttons.add_child(zoom_in_button)
+	var previous_region_button := Button.new()
+	previous_region_button.text = "‹"
+	previous_region_button.custom_minimum_size = Vector2(38, 40)
+	previous_region_button.pressed.connect(_change_region.bind(-1))
+	zoom_buttons.add_child(previous_region_button)
+	var next_region_button := Button.new()
+	next_region_button.text = "›"
+	next_region_button.custom_minimum_size = Vector2(38, 40)
+	next_region_button.pressed.connect(_change_region.bind(1))
+	zoom_buttons.add_child(next_region_button)
 
 	var bottom := PanelContainer.new()
 	bottom.anchor_left = 0.5
@@ -351,6 +373,10 @@ func _process(delta: float) -> void:
 			actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 4.0 * delta)
 		actor.pos.x = clamp(actor.pos.x, 32.0, WORLD_W - 32.0)
 		actor.pos.y = clamp(actor.pos.y, 32.0, WORLD_H - 32.0)
+		if actor.pos.x >= WORLD_W - 42.0 and absf(actor.pos.y - WORLD_H * 0.5) <= 86.0 and current_region < region_names.size() - 1:
+			_change_region(1)
+		elif actor.pos.x <= 42.0 and absf(actor.pos.y - WORLD_H * 0.5) <= 86.0 and current_region > 0:
+			_change_region(-1)
 	_auto_work(delta)
 	message_time = max(0.0, message_time - delta)
 	status_label.text = _status_text()
@@ -364,6 +390,8 @@ func _auto_work(delta: float) -> void:
 		if control_mode and i == controlled_id:
 			continue
 		var actor: Dictionary = characters[i]
+		if int(actor.get("region", 0)) != current_region:
+			continue
 		var task: String = str(actor.get("task", ""))
 		if task == "":
 			actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 5.0 * delta)
@@ -405,17 +433,32 @@ func _draw() -> void:
 	_draw_buildings()
 	_draw_characters()
 	_draw_spiritual_clues()
+	_draw_region_exit()
 	_draw_creature()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_world() -> void:
 	draw_rect(Rect2(0, 0, WORLD_W, WORLD_H), Color("#17251b"))
 	var grass: Array[Color] = [Color("#243b28"), Color("#293f2c"), Color("#203625"), Color("#2d432e"), Color("#263a29")]
-	for y in range(MAP_H):
-		for x in range(MAP_W):
+	var view_size: Vector2 = get_viewport_rect().size / maxf(zoom_level, 0.1)
+	var min_x: int = maxi(0, int(floor((camera_pos.x - view_size.x * 0.5) / TILE)) - 2)
+	var max_x: int = mini(MAP_W - 1, int(ceil((camera_pos.x + view_size.x * 0.5) / TILE)) + 2)
+	var min_y: int = maxi(0, int(floor((camera_pos.y - view_size.y * 0.5) / TILE)) - 2)
+	var max_y: int = mini(MAP_H - 1, int(ceil((camera_pos.y + view_size.y * 0.5) / TILE)) + 2)
+	for y in range(min_y, max_y + 1):
+		for x in range(min_x, max_x + 1):
 			var tile_pos := Vector2(x * TILE, y * TILE)
 			var variant: int = posmod(x * 37 + y * 19 + x * y * 3, grass.size())
-			draw_rect(Rect2(tile_pos, Vector2(TILE, TILE)), grass[variant])
+			var ground_color: Color = grass[variant]
+			if current_region == 1:
+				ground_color = Color("#3b3829") if variant % 2 == 0 else Color("#46402e")
+			elif current_region == 2:
+				ground_color = Color("#292f36") if variant % 2 == 0 else Color("#343b43")
+			draw_rect(Rect2(tile_pos, Vector2(TILE, TILE)), ground_color)
+			if current_region == 2 and posmod(x * 7 + y * 11, 17) == 0:
+				draw_circle(tile_pos + Vector2(16, 16), 3.0, Color("#7e9b9a", 0.45))
+			elif current_region == 1 and posmod(x * 5 + y * 13, 19) == 0:
+				draw_rect(Rect2(tile_pos + Vector2(7, 7), Vector2(18, 2)), Color("#756548", 0.5))
 			var sx: float = float(posmod(x * 13 + y * 7, 23) + 4)
 			var sy: float = float(posmod(x * 5 + y * 17, 21) + 5)
 			draw_rect(Rect2(tile_pos + Vector2(sx, sy), Vector2(2, 2)), Color("#526345", 0.55))
@@ -447,7 +490,11 @@ func _draw_world() -> void:
 	draw_rect(Rect2(0, 0, WORLD_W, WORLD_H), Color("#101812"), false, 6.0)
 
 func _draw_trees() -> void:
+	var view_size: Vector2 = get_viewport_rect().size / maxf(zoom_level, 0.1)
+	var visible_rect := Rect2(camera_pos - view_size * 0.5 - Vector2(64, 64), view_size + Vector2(128, 128))
 	for p in trees:
+		if not visible_rect.has_point(p):
+			continue
 		draw_circle(p + Vector2(2, 11), 9.0, Color("#101812", 0.42))
 		draw_rect(Rect2(p + Vector2(-4, 0), Vector2(8, 19)), Color("#60452d"))
 		draw_rect(Rect2(p + Vector2(-2, 4), Vector2(3, 12)), Color("#8b6840"))
@@ -457,11 +504,15 @@ func _draw_trees() -> void:
 		draw_circle(p + Vector2(2, -2), 9, Color("#27482f"))
 		draw_rect(Rect2(p + Vector2(-10, -14), Vector2(4, 3)), Color("#66804b"))
 	for p in rocks:
+		if not visible_rect.has_point(p):
+			continue
 		draw_circle(p + Vector2(2, 6), 8.0, Color("#101812", 0.4))
 		draw_colored_polygon(PackedVector2Array([p + Vector2(-11, 3), p + Vector2(-7, -7), p + Vector2(2, -11), p + Vector2(11, -4), p + Vector2(10, 6), p + Vector2(-4, 9)]), Color("#59615b"))
 		draw_line(p + Vector2(-6, -4), p + Vector2(1, -8), Color("#89918a"), 2.0)
 		draw_line(p + Vector2(2, 0), p + Vector2(7, -3), Color("#343d38"), 2.0)
 	for p in bushes:
+		if not visible_rect.has_point(p):
+			continue
 		draw_circle(p + Vector2(2, 6), 7.0, Color("#101812", 0.35))
 		draw_circle(p, 10, Color("#304c29"))
 		draw_circle(p + Vector2(-5, -3), 6, Color("#4f6931"))
@@ -470,6 +521,8 @@ func _draw_trees() -> void:
 
 func _draw_buildings() -> void:
 	for b in buildings:
+		if int(b.get("region", 0)) != current_region:
+			continue
 		var r := Rect2(b.pos - b.size * 0.5, b.size)
 		if str(b.kind) == "Plantação":
 			draw_rect(r, Color("#4b3928"))
@@ -506,6 +559,8 @@ func _character_title(c: Dictionary) -> String:
 
 func _draw_characters() -> void:
 	for c in characters:
+		if int(c.get("region", 0)) != current_region:
+			continue
 		var p: Vector2 = c.pos
 		draw_circle(p + Vector2(1, 8), 7.0, Color("#0b100d", 0.55))
 		draw_rect(Rect2(p + Vector2(-6, -7), Vector2(12, 17)), c.color)
@@ -607,10 +662,12 @@ func _beyonder_strike() -> void:
 		_set_message("Estamina insuficiente para o Golpe Beyonder.")
 		return
 	actor.stamina = maxf(0.0, float(actor.stamina) - 12.0)
-	creature_hp -= 35
+	creature_hp = maxi(0, creature_hp - 35)
+	region_creature_hp[current_region] = creature_hp
 	loss_of_control = minf(100.0, loss_of_control + 6.0)
 	if creature_hp <= 0:
 		creature_defeated = true
+		region_creature_defeated[current_region] = true
 		spiritual_fragments += 2
 		investigation_evidence += 1
 		seer_acting = minf(100.0, seer_acting + 10.0)
@@ -640,6 +697,7 @@ func _attack_creature() -> void:
 	player_attack_cooldown = 0.45
 	actor.stamina = maxf(0.0, float(actor.stamina) - 8.0)
 	creature_hp = maxi(0, creature_hp - 20)
+	region_creature_hp[current_region] = creature_hp
 	if creature_hp <= 0:
 		creature_defeated = true
 		spiritual_fragments += 2
@@ -658,7 +716,7 @@ func _update_creature_ai(delta: float) -> void:
 	var nearest_distance := creature_aggro_range
 	for i in range(characters.size()):
 		var candidate: Dictionary = characters[i]
-		if bool(candidate.get("downed", false)):
+		if int(candidate.get("region", 0)) != current_region or bool(candidate.get("downed", false)):
 			continue
 		var distance: float = candidate.pos.distance_to(creature_pos)
 		if distance < nearest_distance:
@@ -685,16 +743,60 @@ func _update_creature_ai(delta: float) -> void:
 func _draw_creature() -> void:
 	if creature_defeated:
 		return
-	draw_circle(creature_pos + Vector2(0, 9), 15.0, Color("#10130f", 0.6))
-	draw_circle(creature_pos, 17.0, Color("#59445f"))
+	draw_circle(creature_pos + Vector2(0, 12), 18.0, Color("#10130f", 0.65))
+	var hide_color: Color = Color("#403b4d") if current_region == 0 else (Color("#514338") if current_region == 1 else Color("#354e55"))
+	var shadow_color: Color = hide_color.darkened(0.35)
+	draw_rect(Rect2(creature_pos + Vector2(-15, -11), Vector2(30, 29)), shadow_color)
+	draw_rect(Rect2(creature_pos + Vector2(-11, -17), Vector2(22, 35)), hide_color)
+	draw_rect(Rect2(creature_pos + Vector2(-19, -7), Vector2(8, 18)), hide_color.lightened(0.12))
+	draw_rect(Rect2(creature_pos + Vector2(11, -7), Vector2(8, 18)), hide_color.lightened(0.12))
+	draw_rect(Rect2(creature_pos + Vector2(-13, 12), Vector2(8, 12)), shadow_color)
+	draw_rect(Rect2(creature_pos + Vector2(5, 12), Vector2(8, 12)), shadow_color)
+	draw_colored_polygon(PackedVector2Array([creature_pos + Vector2(-11, -16), creature_pos + Vector2(-18, -27), creature_pos + Vector2(-3, -19)]), hide_color)
+	draw_colored_polygon(PackedVector2Array([creature_pos + Vector2(11, -16), creature_pos + Vector2(18, -27), creature_pos + Vector2(3, -19)]), hide_color)
+	draw_rect(Rect2(creature_pos + Vector2(-9, -8), Vector2(5, 4)), Color("#e58c70"))
+	draw_rect(Rect2(creature_pos + Vector2(4, -8), Vector2(5, 4)), Color("#e58c70"))
 	if precognition_time > 0.0:
-		draw_arc(creature_pos, 29.0, 0.0, TAU, 32, Color("#f3c96b", 0.95), 3.0)
-	draw_circle(creature_pos + Vector2(-6, -4), 4.0, Color("#d86c8c"))
-	draw_circle(creature_pos + Vector2(6, -4), 4.0, Color("#d86c8c"))
+		draw_arc(creature_pos, 34.0, 0.0, TAU, 32, Color("#f3c96b", 0.95), 3.0)
 	draw_string(ThemeDB.fallback_font, creature_pos + Vector2(-35, -29), "Criatura", HORIZONTAL_ALIGNMENT_CENTER, 70, 11, Color("#f0d8e4"))
 	draw_rect(Rect2(creature_pos + Vector2(-24, 22), Vector2(48, 5)), Color("#241a20"))
 	draw_rect(Rect2(creature_pos + Vector2(-24, 22), Vector2(48.0 * float(creature_hp) / float(creature_max_hp), 5)), Color("#d45b70"))
 	draw_string(ThemeDB.fallback_font, creature_pos + Vector2(-28, 40), "%d/%d HP" % [creature_hp, creature_max_hp], HORIZONTAL_ALIGNMENT_CENTER, 56, 9, Color("#f0d8e4"))
+
+func _change_region(direction: int) -> void:
+	var next_region: int = clampi(current_region + direction, 0, region_names.size() - 1)
+	if next_region == current_region:
+		_set_message("Não há outra região nessa direção.")
+		return
+	current_region = next_region
+	var actor: Dictionary = characters[controlled_id]
+	actor["region"] = current_region
+	actor["pos"] = Vector2(128.0, WORLD_H * 0.5) if direction > 0 else Vector2(WORLD_W - 128.0, WORLD_H * 0.5)
+	camera_pos = actor.pos
+	creature_pos = Vector2(WORLD_W * 0.68, WORLD_H * 0.52)
+	creature_hp = region_creature_hp[current_region]
+	creature_defeated = region_creature_defeated[current_region]
+	_generate_world()
+	if region_label != null:
+		region_label.text = "REGIÃO %d/3  •  %s" % [current_region + 1, region_names[current_region].to_upper()]
+	collection_panel.visible = false
+	build_mode = ""
+	_set_message("Você chegou a %s. Explore, reúna pistas e prepare uma nova base." % region_names[current_region])
+	queue_redraw()
+
+func _draw_region_exit() -> void:
+	var gate_y: float = WORLD_H * 0.5
+	if current_region < region_names.size() - 1:
+		var gate_pos := Vector2(WORLD_W - 48.0, gate_y)
+		draw_rect(Rect2(gate_pos + Vector2(-22, -34), Vector2(44, 68)), Color("#493d2d"))
+		draw_rect(Rect2(gate_pos + Vector2(-16, -28), Vector2(32, 56)), Color("#18251f"))
+		draw_arc(gate_pos + Vector2(0, -2), 24.0, PI, TAU, 24, Color("#b59b69"), 3.0)
+		draw_string(ThemeDB.fallback_font, gate_pos + Vector2(-55, 52), "PRÓXIMA REGIÃO →", HORIZONTAL_ALIGNMENT_CENTER, 110, 10, Color("#e8d4a4"))
+	if current_region > 0:
+		var return_pos := Vector2(48.0, gate_y)
+		draw_rect(Rect2(return_pos + Vector2(-22, -34), Vector2(44, 68)), Color("#493d2d"))
+		draw_rect(Rect2(return_pos + Vector2(-16, -28), Vector2(32, 56)), Color("#18251f"))
+		draw_string(ThemeDB.fallback_font, return_pos + Vector2(-55, 52), "← REGIÃO ANTERIOR", HORIZONTAL_ALIGNMENT_CENTER, 110, 10, Color("#e8d4a4"))
 
 func _zoom_in() -> void:
 	zoom_level = min(1.5, zoom_level + 0.1)
@@ -835,7 +937,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _handle_world_click(p: Vector2) -> void:
 	for i in range(characters.size()):
-		if characters[i].pos.distance_to(p) < 22:
+		if int(characters[i].get("region", 0)) == current_region and characters[i].pos.distance_to(p) < 22:
 			controlled_id = i
 			camera_pos = characters[i].pos
 			for j in range(characters.size()):
@@ -846,6 +948,12 @@ func _handle_world_click(p: Vector2) -> void:
 				_set_message("Agora você controla %s." % characters[i].name)
 			return
 	if _try_collect_spiritual_clue(p):
+		return
+	if current_region < region_names.size() - 1 and p.x >= WORLD_W - 100.0 and absf(p.y - WORLD_H * 0.5) < 100.0:
+		_change_region(1)
+		return
+	if current_region > 0 and p.x <= 100.0 and absf(p.y - WORLD_H * 0.5) < 100.0:
+		_change_region(-1)
 		return
 	if build_mode != "":
 		var costs: Dictionary = {"Casa":[8,0], "Plantação":[3,0], "Laboratório":[10,4]}
@@ -861,7 +969,7 @@ func _handle_world_click(p: Vector2) -> void:
 		else:
 			wood -= int(cost[0])
 			stone -= int(cost[1])
-			buildings.append({"kind":build_mode,"pos":snapped_pos,"size":size,"color":colors[build_mode]})
+			buildings.append({"kind":build_mode,"pos":snapped_pos,"size":size,"color":colors[build_mode],"region":current_region})
 			_set_message("%s construída em terreno livre!" % build_mode)
 			build_mode = ""
 	queue_redraw()
@@ -870,7 +978,7 @@ func _can_place_building(center: Vector2, size: Vector2) -> bool:
 	var candidate := Rect2(center - size * 0.5, size).grow(-3.0)
 	if candidate.position.x < 32 or candidate.position.y < 32 or candidate.end.x > WORLD_W - 32 or candidate.end.y > WORLD_H - 32:
 		return false
-	var river_row: float = 6.0 + sin((center.x / TILE) * 0.22) * 1.7
+	var river_row: float = 6.0 + sin((center.x / TILE) * 0.22) * 1.7 if current_region == 0 else -100.0
 	var river_area := Rect2(candidate.position.x, river_row * TILE - 5.0, candidate.size.x, TILE * 2.0 + 10.0)
 	if candidate.intersects(river_area):
 		return false
