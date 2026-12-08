@@ -15,7 +15,7 @@ var region_creature_hp: Array[int] = [60, 85, 110]
 var region_creature_defeated: Array[bool] = [false, false, false]
 var region_creature_respawn_day: Array[int] = [0, 0, 0]
 var region_creature_variant: Array[int] = [0, 0, 0]
-var creature_name := "Lobo Corrompido"
+var creature_name := "Beyonder Descontrolado"
 var region_label: Label
 var region_info_label: Label
 var explored_tiles_by_region: Array = [{}, {}, {}]
@@ -70,9 +70,9 @@ var occult_notes_found := 0
 var divination_unlocked := false
 var seer_acting := 0.0
 var loss_of_control := 0.0
-var creature_pos := Vector2(1120, 510)
-var creature_hp := 60
-var creature_max_hp := 60
+var creature_pos := Vector2(880, 470)
+var creature_hp := 78
+var creature_max_hp := 78
 var creature_defeated := false
 var creature_attack_cooldown := 0.0
 var creature_attack_damage := 8
@@ -85,14 +85,22 @@ var notebook_panel: PanelContainer
 var notebook_body: Label
 var skill_action_bar: HBoxContainer
 var equipped_beyonder_skills: Array[String] = []
-var available_beyonder_skills: Array[String] = ["Visão Espiritual", "Passo do Vidente", "Rastreamento Espiritual"]
+var available_beyonder_skills: Array[String] = ["Visão Espiritual", "Passo do Vidente"]
 var precognition_time := 0.0
 var intuition_warning_cooldown := 0.0
 var acting_action_cooldown := 0.0
 var dodge_cooldown := 0.0
 var tracked_clue := Vector2(-1, -1)
+var first_beyonder_defeated := false
+var backpack_dropped := false
+var backpack_pos := Vector2.ZERO
+var backpack_panel: PanelContainer
 
 func _ready() -> void:
+	creature_name = "Beyonder Descontrolado"
+	creature_pos = Vector2(880, 470)
+	creature_hp = 78
+	creature_max_hp = 78
 	_generate_world()
 	_reveal_fog()
 	spiritual_clues = [Vector2(740, 520), Vector2(500, 310), Vector2(980, 420), Vector2(1180, 720), Vector2(420, 780), Vector2(1850, 1160), Vector2(2780, 2040), Vector2(3450, 2700)]
@@ -317,19 +325,31 @@ func _build_beyonder_panel() -> void:
 	content.add_theme_constant_override("separation", 5)
 	beyonder_panel.add_child(content)
 	var heading := Label.new()
-	heading.text = "HABILIDADES DO VIDENTE — 3 FUNDAMENTAIS"
+	heading.text = "CAMINHO DO TOLO — SEQUÊNCIA 9"
 	heading.add_theme_font_size_override("font_size", 15)
 	content.add_child(heading)
 	var explanation := Label.new()
-	explanation.text = "Sequência 9 — Vidente. Investigue, deduza e preveja para digerir a poção. O limite atual é de 3 habilidades equipadas."
+	explanation.text = "Sequência 9 — Vidente. Duas habilidades ativas e duas passivas permanentes. As passivas não ocupam espaços de habilidade."
 	explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(explanation)
+	var active_heading := Label.new()
+	active_heading.text = "HABILIDADES ATIVAS"
+	content.add_child(active_heading)
 	for skill in available_beyonder_skills:
 		var check := CheckButton.new()
 		check.text = skill
 		check.button_pressed = equipped_beyonder_skills.has(skill)
 		check.toggled.connect(_on_beyonder_skill_toggled.bind(skill))
 		content.add_child(check)
+	var passive_heading := Label.new()
+	passive_heading.text = "PASSIVAS (SEMPRE ATIVAS)"
+	content.add_child(passive_heading)
+	var passive_intuition := Label.new()
+	passive_intuition.text = "• Intuição Espiritual — alerta quando uma ameaça se aproxima."
+	content.add_child(passive_intuition)
+	var passive_body := Label.new()
+	passive_body.text = "• Corpo Aprimorado — reduz em 20% o dano recebido."
+	content.add_child(passive_body)
 	var acting_status := Label.new()
 	acting_status.text = "Atuação: investigue vestígios, faça deduções e use a adivinhação. Digestão atual: %d%%." % int(seer_acting)
 	acting_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -351,8 +371,8 @@ func _toggle_beyonder_panel() -> void:
 
 func _on_beyonder_skill_toggled(enabled: bool, skill: String) -> void:
 	if enabled:
-		if equipped_beyonder_skills.size() >= 3:
-			_set_message("O Vidente pode equipar no máximo 3 habilidades nesta sequência.")
+		if equipped_beyonder_skills.size() >= 2:
+			_set_message("O Vidente pode equipar no máximo 2 habilidades ativas nesta sequência.")
 			_build_beyonder_panel()
 			return
 		if not equipped_beyonder_skills.has(skill):
@@ -385,8 +405,6 @@ func _use_beyonder_skill(skill: String) -> void:
 			_spiritual_vision()
 		"Passo do Vidente":
 			_seer_step()
-		"Rastreamento Espiritual":
-			_track_next_ingredient()
 
 func _status_text() -> String:
 	var c: Dictionary = characters[controlled_id] if not characters.is_empty() else {}
@@ -408,7 +426,7 @@ func _process(delta: float) -> void:
 	creature_attack_cooldown = maxf(0.0, creature_attack_cooldown - delta)
 	_update_creature_ai(delta)
 	intuition_warning_cooldown = maxf(0.0, intuition_warning_cooldown - delta)
-	if equipped_beyonder_skills.has("Intuição Espiritual") and not creature_defeated and intuition_warning_cooldown <= 0.0 and characters[controlled_id].pos.distance_to(creature_pos) < 230.0:
+	if bool(characters[controlled_id].get("beyonder", false)) and str(characters[controlled_id].get("pathway", "")) == "Tolo" and not creature_defeated and intuition_warning_cooldown <= 0.0 and characters[controlled_id].pos.distance_to(creature_pos) < 300.0:
 		intuition_warning_cooldown = 10.0
 		_set_message("Sua Intuição Espiritual alerta: uma presença hostil está próxima!")
 	loss_of_control = maxf(0.0, loss_of_control - delta * 0.12)
@@ -559,6 +577,7 @@ func _draw() -> void:
 	_draw_spiritual_clues()
 	_draw_region_exit()
 	_draw_creature()
+	_draw_ground_items()
 	_draw_fog()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -765,16 +784,25 @@ func _draw_characters() -> void:
 func _reveal_fog() -> void:
 	if characters.is_empty():
 		return
-	var actor: Dictionary = characters[controlled_id]
-	if int(actor.get("region", 0)) != current_region:
-		return
-	var center_x: int = int(floor(actor.pos.x / TILE))
-	var center_y: int = int(floor(actor.pos.y / TILE))
 	var revealed: Dictionary = explored_tiles_by_region[current_region]
-	for y in range(maxi(0, center_y - 8), mini(MAP_H, center_y + 9)):
-		for x in range(maxi(0, center_x - 8), mini(MAP_W, center_x + 9)):
-			if Vector2(x - center_x, y - center_y).length_squared() <= 64.0:
-				revealed["%d:%d" % [x, y]] = true
+	var reveal_centers: Array[Vector2] = []
+	var actor: Dictionary = characters[controlled_id]
+	if int(actor.get("region", 0)) == current_region:
+		reveal_centers.append(actor.pos)
+	if not creature_defeated:
+		reveal_centers.append(creature_pos)
+	for npc in world_npcs:
+		if int(npc.get("region", 0)) == current_region and not bool(npc.get("recruited", false)):
+			reveal_centers.append(npc.pos)
+	if backpack_dropped and current_region == 0:
+		reveal_centers.append(backpack_pos)
+	for center in reveal_centers:
+		var center_x: int = int(floor(center.x / TILE))
+		var center_y: int = int(floor(center.y / TILE))
+		for y in range(maxi(0, center_y - 8), mini(MAP_H, center_y + 9)):
+			for x in range(maxi(0, center_x - 8), mini(MAP_W, center_x + 9)):
+				if Vector2(x - center_x, y - center_y).length_squared() <= 64.0:
+					revealed["%d:%d" % [x, y]] = true
 	explored_tiles_by_region[current_region] = revealed
 
 func _draw_fog() -> void:
@@ -789,8 +817,19 @@ func _draw_fog() -> void:
 			if not revealed.has("%d:%d" % [x, y]):
 				draw_rect(Rect2(x * TILE, y * TILE, TILE, TILE), Color(0.015, 0.02, 0.025, 0.94))
 
+func _precognition() -> void:
+	if not bool(characters[controlled_id].get("beyonder", false)) or str(characters[controlled_id].get("pathway", "")) != "Tolo":
+		_set_message("Somente um Beyonder do caminho do Tolo pode prever movimentos.")
+		return
+	if precognition_time > 0.0:
+		_set_message("A previsão ainda está ativa.")
+		return
+	precognition_time = 5.0
+	_set_message("Previsão Breve: você antecipa os movimentos da ameaça por 5 segundos.")
+	queue_redraw()
+
 func _spiritual_vision() -> void:
-	if not bool(characters[controlled_id].get("beyonder", false)) or str(characters[controlled_id].get("pathway", "")) != "Vidente":
+	if not bool(characters[controlled_id].get("beyonder", false)) or str(characters[controlled_id].get("pathway", "")) != "Tolo":
 		_set_message("Somente um Beyonder do caminho do Vidente pode usar Visão Espiritual.")
 		return
 	if spiritual_vision_cooldown > 0.0:
@@ -800,6 +839,15 @@ func _spiritual_vision() -> void:
 	spiritual_vision_cooldown = 22.0
 	_set_message("Visão Espiritual ativada! Procure marcas sobrenaturais brilhando pelo mapa.")
 	queue_redraw()
+
+func _draw_ground_items() -> void:
+	if backpack_dropped and current_region == 0:
+		var p := backpack_pos
+		draw_circle(p + Vector2(0, 8), 17.0, Color("#090b0b", 0.6))
+		draw_rect(Rect2(p + Vector2(-11, -9), Vector2(22, 20)), Color("#6c4a2d"))
+		draw_rect(Rect2(p + Vector2(-8, -13), Vector2(16, 7)), Color("#987047"))
+		draw_rect(Rect2(p + Vector2(-3, -8), Vector2(6, 18)), Color("#b38b51"))
+		draw_string(ThemeDB.fallback_font, p + Vector2(-45, -20), "MOCHILA", HORIZONTAL_ALIGNMENT_CENTER, 90, 12, Color("#f2d69b"))
 
 func _draw_spiritual_clues() -> void:
 	var observer: Vector2 = characters[controlled_id].pos
@@ -828,7 +876,7 @@ func _try_collect_spiritual_clue(p: Vector2) -> bool:
 			investigation_evidence += 1
 			occult_notes_found += 1
 			tracked_clue = Vector2(-1, -1)
-			if bool(characters[controlled_id].get("beyonder", false)) and str(characters[controlled_id].get("pathway", "")) == "Vidente":
+			if bool(characters[controlled_id].get("beyonder", false)) and str(characters[controlled_id].get("pathway", "")) == "Tolo":
 				seer_acting = minf(100.0, seer_acting + 8.0)
 				_set_message("Você investigou o vestígio como um Vidente: +1 fragmento, +1 evidência e Digestão +8%.")
 			else:
@@ -884,7 +932,7 @@ func _track_next_ingredient() -> void:
 	queue_redraw()
 
 func _divination() -> void:
-	if not bool(characters[controlled_id].get("beyonder", false)) or str(characters[controlled_id].get("pathway", "")) != "Vidente":
+	if not bool(characters[controlled_id].get("beyonder", false)) or str(characters[controlled_id].get("pathway", "")) != "Tolo":
 		_set_message("Somente um Vidente pode realizar esta adivinhação.")
 		return
 	if investigation_evidence < 3 or spiritual_fragments < 2:
@@ -989,6 +1037,11 @@ func _creature_base_hp(region_id: int, variant_id: int) -> int:
 
 func _on_creature_defeated(beyonder_kill: bool) -> void:
 	creature_defeated = true
+	var first_fallen_beyonder := current_region == 0 and not first_beyonder_defeated
+	if first_fallen_beyonder:
+		first_beyonder_defeated = true
+		backpack_dropped = true
+		backpack_pos = creature_pos
 	region_creature_defeated[current_region] = true
 	region_creature_hp[current_region] = 0
 	region_creature_respawn_day[current_region] = day + 2
@@ -997,7 +1050,9 @@ func _on_creature_defeated(beyonder_kill: bool) -> void:
 	investigation_evidence += 1
 	seer_acting = minf(100.0, seer_acting + 10.0)
 	var essence_chance: float = 0.70 if current_region == 2 else (0.55 if current_region == 1 else 0.40)
-	if randf() <= essence_chance:
+	if first_fallen_beyonder:
+		_set_message("O Beyonder Descontrolado caiu. Ele deixou uma MOCHILA no chão. Aproxime-se e toque nela para examinar o conteúdo.")
+	elif randf() <= essence_chance:
 		creature_essence += 1
 		_set_message("%s derrotado! Essência obtida (%d%% de chance), 2 fragmentos e 1 evidência. Digestão +10%%." % [creature_name, int(essence_chance * 100.0)])
 	else:
@@ -1038,7 +1093,7 @@ func _update_creature_respawns() -> void:
 				creature_hp = creature_max_hp
 				creature_name = _creature_variant_name(region_id, region_creature_variant[region_id])
 				_apply_creature_profile(region_id)
-				creature_pos = Vector2(WORLD_W * 0.68, WORLD_H * 0.52)
+				creature_pos = Vector2(460, WORLD_H * 0.5) if region_id > 0 else Vector2(880, 470)
 			_set_message("Uma nova presença sobrenatural surgiu em %s: %s." % [region_names[region_id], _creature_variant_name(region_id, region_creature_variant[region_id])])
 
 func _update_creature_ai(delta: float) -> void:
@@ -1061,7 +1116,10 @@ func _update_creature_ai(delta: float) -> void:
 		creature_pos = creature_pos.move_toward(target.pos, creature_move_speed * delta)
 	elif creature_attack_cooldown <= 0.0:
 		creature_attack_cooldown = 1.5
-		var new_hp: int = maxi(0, int(target.hp) - creature_attack_damage)
+		var incoming_damage: int = creature_attack_damage
+		if bool(target.get("beyonder", false)) and str(target.get("pathway", "")) == "Tolo":
+			incoming_damage = maxi(1, int(round(float(incoming_damage) * 0.8)))
+		var new_hp: int = maxi(0, int(target.hp) - incoming_damage)
 		target.hp = new_hp
 		if new_hp <= 0:
 			target.downed = true
@@ -1074,6 +1132,21 @@ func _update_creature_ai(delta: float) -> void:
 
 func _draw_creature() -> void:
 	if creature_defeated:
+		return
+	if current_region == 0 and not first_beyonder_defeated:
+		var p := creature_pos
+		draw_circle(p + Vector2(0, 15), 22.0, Color("#100d12", 0.7))
+		draw_rect(Rect2(p + Vector2(-12, -19), Vector2(24, 38)), Color("#29222d"))
+		draw_rect(Rect2(p + Vector2(-9, -16), Vector2(18, 29)), Color("#514253"))
+		draw_rect(Rect2(p + Vector2(-10, -27), Vector2(20, 12)), Color("#b18b75"))
+		draw_rect(Rect2(p + Vector2(-11, -30), Vector2(22, 6)), Color("#201a25"))
+		draw_line(p + Vector2(-8, -3), p + Vector2(-20, 13), Color("#b18b75"), 4.0)
+		draw_line(p + Vector2(8, -3), p + Vector2(19, 12), Color("#b18b75"), 4.0)
+		draw_circle(p + Vector2(-4, -22), 2.0, Color("#e7a5a0"))
+		draw_circle(p + Vector2(4, -22), 2.0, Color("#e7a5a0"))
+		draw_string(ThemeDB.fallback_font, p + Vector2(-90, -43), "BEYONDER DESCONTROLADO", HORIZONTAL_ALIGNMENT_CENTER, 180, 11, Color("#e9b7c8"))
+		draw_rect(Rect2(p + Vector2(-30, 27), Vector2(60, 6)), Color("#241a20"))
+		draw_rect(Rect2(p + Vector2(-30, 27), Vector2(60.0 * float(creature_hp) / float(creature_max_hp), 6)), Color("#b84e70"))
 		return
 	var variant_id: int = region_creature_variant[current_region]
 	var palette: Array = [
@@ -1143,7 +1216,7 @@ func _change_region(direction: int) -> void:
 	actor["region"] = current_region
 	actor["pos"] = Vector2(128.0, WORLD_H * 0.5) if direction > 0 else Vector2(WORLD_W - 128.0, WORLD_H * 0.5)
 	camera_pos = actor.pos
-	creature_pos = Vector2(WORLD_W * 0.68, WORLD_H * 0.52)
+	creature_pos = Vector2(460, WORLD_H * 0.5) if current_region > 0 else Vector2(880, 470)
 	creature_max_hp = _creature_base_hp(current_region, region_creature_variant[current_region])
 	creature_name = _creature_variant_name(current_region, region_creature_variant[current_region])
 	_apply_creature_profile(current_region)
@@ -1446,7 +1519,7 @@ func _research() -> void:
 			return
 		potion_brewed = false
 		ascended["beyonder"] = true
-		ascended["pathway"] = "Vidente"
+		ascended["pathway"] = "Tolo"
 		ascended["sequence"] = 9
 		ascended["max_stamina"] = 150.0
 		ascended["stamina"] = 150.0
@@ -1476,11 +1549,63 @@ func _unhandled_input(event: InputEvent) -> void:
 		zoom_level = max(0.75, zoom_level - 0.1)
 		queue_redraw()
 
+func _open_ground_backpack() -> void:
+	if backpack_panel == null:
+		backpack_panel = PanelContainer.new()
+		backpack_panel.position = Vector2(270, 150)
+		backpack_panel.custom_minimum_size = Vector2(420, 0)
+		ui.add_child(backpack_panel)
+	for child in backpack_panel.get_children():
+		backpack_panel.remove_child(child)
+		child.queue_free()
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 8)
+	backpack_panel.add_child(content)
+	var title := Label.new()
+	title.text = "MOCHILA DO BEYONDER DESCONTROLADO"
+	title.add_theme_font_size_override("font_size", 17)
+	content.add_child(title)
+	var details := Label.new()
+	details.text = "Dentro há uma poção preparada e anotações manchadas. O rótulo indica: Vidente — Sequência 9. Beber é irreversível."
+	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(details)
+	var drink := Button.new()
+	drink.text = "Beber poção — Sequência 9"
+	drink.pressed.connect(_drink_backpack_potion)
+	content.add_child(drink)
+	var close := Button.new()
+	close.text = "Fechar"
+	close.pressed.connect(func(): backpack_panel.visible = false)
+	content.add_child(close)
+	backpack_panel.visible = true
+
+func _drink_backpack_potion() -> void:
+	if not backpack_dropped or bool(characters[controlled_id].get("beyonder", false)):
+		_set_message("A poção não pode ser consumida por este personagem.")
+		return
+	var ascended: Dictionary = characters[controlled_id]
+	ascended["beyonder"] = true
+	ascended["pathway"] = "Tolo"
+	ascended["sequence"] = 9
+	ascended["max_stamina"] = 150.0
+	ascended["stamina"] = 150.0
+	seer_acting = 0.0
+	loss_of_control = 0.0
+	equipped_beyonder_skills = ["Visão Espiritual", "Passo do Vidente"]
+	backpack_dropped = false
+	backpack_panel.visible = false
+	_build_beyonder_panel()
+	_rebuild_skill_action_bar()
+	_set_message("Você bebeu a poção da mochila. Caminho do Tolo — Vidente, Sequência 9! Duas habilidades e duas passivas foram despertadas.")
+	if status_label != null:
+		status_label.text = _status_text()
+	queue_redraw()
+
 func _initialize_world_npcs() -> void:
 	world_npcs = [
-		{"name":"Elias", "region":0, "pos":Vector2(930, 690), "role":"Recruta", "color":Color("#6e8291"), "dialogue":"Sou um lenhador de Tingen. Perdi meu grupo na floresta. Posso ajudar a reconstruir o abrigo se houver comida e ferramentas." ,"recruited":false},
-		{"name":"Nara", "region":1, "pos":Vector2(1180, 850), "role":"Comerciante", "color":Color("#b18b55"), "dialogue":"Viajo entre os povoados recolhendo materiais. Troco suprimentos por sucata e cristais." ,"recruited":false},
-		{"name":"Alda", "region":1, "pos":Vector2(1660, 1220), "role":"Recruta", "color":Color("#8c718d"), "dialogue":"Conheço os caminhos da vila e sei identificar ervas. Não vou me juntar a qualquer grupo: preciso ver que vocês conseguem sobreviver." ,"recruited":false}
+		{"name":"Elias", "region":0, "pos":Vector2(820, 620), "role":"Recruta", "color":Color("#6e8291"), "dialogue":"Sou um lenhador de Tingen. Perdi meu grupo na floresta. Posso ajudar a reconstruir o abrigo se houver comida e ferramentas." ,"recruited":false},
+		{"name":"Nara", "region":1, "pos":Vector2(420, 1430), "role":"Comerciante", "color":Color("#b18b55"), "dialogue":"Viajo entre os povoados recolhendo materiais. Troco suprimentos por sucata e cristais." ,"recruited":false},
+		{"name":"Alda", "region":1, "pos":Vector2(600, 1510), "role":"Recruta", "color":Color("#8c718d"), "dialogue":"Conheço os caminhos da vila e sei identificar ervas. Não vou me juntar a qualquer grupo: preciso ver que vocês conseguem sobreviver." ,"recruited":false}
 	]
 
 func _draw_world_npcs() -> void:
@@ -1630,6 +1755,9 @@ func _trade_with_npc(trade_kind: String) -> void:
 		status_label.text = _status_text()
 
 func _handle_world_click(p: Vector2) -> void:
+	if backpack_dropped and current_region == 0 and p.distance_to(backpack_pos) <= 34.0:
+		_open_ground_backpack()
+		return
 	for npc_index in range(world_npcs.size()):
 		var npc: Dictionary = world_npcs[npc_index]
 		if int(npc.get("region", 0)) == current_region and not bool(npc.get("recruited", false)) and npc.pos.distance_to(p) <= 28.0 and characters[controlled_id].pos.distance_to(npc.pos) <= 120.0:
