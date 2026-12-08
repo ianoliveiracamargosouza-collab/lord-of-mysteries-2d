@@ -64,9 +64,11 @@ var player_attack_cooldown := 0.0
 var beyonder_panel: PanelContainer
 var skill_action_bar: HBoxContainer
 var equipped_beyonder_skills: Array[String] = []
-var available_beyonder_skills: Array[String] = ["Visão Espiritual", "Investigar", "Adivinhação", "Intuição Espiritual", "Previsão", "Proteção Espiritual", "Golpe Beyonder"]
+var available_beyonder_skills: Array[String] = ["Visão Espiritual", "Passo do Vidente", "Rastreamento Espiritual"]
 var precognition_time := 0.0
 var intuition_warning_cooldown := 0.0
+var dodge_cooldown := 0.0
+var tracked_clue := Vector2(-1, -1)
 
 func _ready() -> void:
 	_generate_world()
@@ -250,11 +252,11 @@ func _build_beyonder_panel() -> void:
 	content.add_theme_constant_override("separation", 5)
 	beyonder_panel.add_child(content)
 	var heading := Label.new()
-	heading.text = "HABILIDADES BEYONDER — EQUIPAR ATÉ 5"
+	heading.text = "HABILIDADES DO VIDENTE — 3 FUNDAMENTAIS"
 	heading.add_theme_font_size_override("font_size", 15)
 	content.add_child(heading)
 	var explanation := Label.new()
-	explanation.text = "Escolha as habilidades que aparecerão nos botões de uso."
+	explanation.text = "Combate, mobilidade e rastreamento de pistas para descobrir a próxima poção."
 	explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(explanation)
 	for skill in available_beyonder_skills:
@@ -276,8 +278,8 @@ func _toggle_beyonder_panel() -> void:
 
 func _on_beyonder_skill_toggled(enabled: bool, skill: String) -> void:
 	if enabled:
-		if equipped_beyonder_skills.size() >= 5:
-			_set_message("Você só pode equipar 5 habilidades. Remova uma antes de escolher outra.")
+		if equipped_beyonder_skills.size() >= 3:
+			_set_message("O Vidente possui 3 habilidades fundamentais nesta sequência.")
 			_build_beyonder_panel()
 			return
 		if not equipped_beyonder_skills.has(skill):
@@ -308,31 +310,10 @@ func _use_beyonder_skill(skill: String) -> void:
 	match skill:
 		"Visão Espiritual":
 			_spiritual_vision()
-		"Investigar":
-			_investigate()
-		"Adivinhação":
-			_divination()
-		"Intuição Espiritual":
-			if spiritual_vision_time > 0.0:
-				_set_message("Sua intuição confirma: há rastros espirituais próximos.")
-			else:
-				_set_message("Intuição Espiritual é passiva: avisa quando há um vestígio próximo.")
-		"Previsão":
-			if investigation_evidence < 2:
-				_set_message("Previsão exige pelo menos 2 evidências.")
-			else:
-				investigation_evidence -= 2
-				precognition_time = 12.0
-				_set_message("Você prevê um perigo próximo. Por 12 segundos, ameaças serão destacadas.")
-		"Proteção Espiritual":
-			if spiritual_fragments < 1:
-				_set_message("Proteção Espiritual exige 1 fragmento espiritual.")
-			else:
-				spiritual_fragments -= 1
-				loss_of_control = maxf(0.0, loss_of_control - 20.0)
-				_set_message("Uma proteção espiritual estabiliza sua mente. Instabilidade reduzida em 20%.")
-		"Golpe Beyonder":
-			_beyonder_strike()
+		"Passo do Vidente":
+			_seer_step()
+		"Rastreamento Espiritual":
+			_track_next_ingredient()
 
 func _status_text() -> String:
 	var c: Dictionary = characters[controlled_id] if not characters.is_empty() else {}
@@ -349,6 +330,7 @@ func _process(delta: float) -> void:
 	spiritual_vision_time = maxf(0.0, spiritual_vision_time - delta)
 	spiritual_vision_cooldown = maxf(0.0, spiritual_vision_cooldown - delta)
 	precognition_time = maxf(0.0, precognition_time - delta)
+	dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
 	player_attack_cooldown = maxf(0.0, player_attack_cooldown - delta)
 	creature_attack_cooldown = maxf(0.0, creature_attack_cooldown - delta)
 	_update_creature_ai(delta)
@@ -670,6 +652,10 @@ func _spiritual_vision() -> void:
 	queue_redraw()
 
 func _draw_spiritual_clues() -> void:
+	if tracked_clue.x >= 0.0:
+		var tracker_origin: Vector2 = characters[controlled_id].pos
+		draw_line(tracker_origin, tracked_clue, Color("#e8c875", 0.72), 2.0)
+		draw_arc(tracked_clue, 24.0, 0.0, TAU, 32, Color("#f2d17c"), 3.0)
 	if spiritual_vision_time <= 0.0:
 		return
 	var observer: Vector2 = characters[controlled_id].pos
@@ -689,22 +675,56 @@ func _try_collect_spiritual_clue(p: Vector2) -> bool:
 			discovered_spiritual_clues.append(clue)
 			spiritual_fragments += 1
 			investigation_evidence += 1
+			tracked_clue = Vector2(-1, -1)
 			seer_acting = minf(100.0, seer_acting + 3.0)
-			_set_message("Vestígio registrado! Fragmentos: %d. Evidências: %d. Digestão +3%%." % [spiritual_fragments, investigation_evidence])
+			_set_message("Vestígio coletado! Você obteve um fragmento espiritual e uma evidência para pesquisar a próxima poção. Digestão +3%%.")
 			return true
 	return false
 
-func _investigate() -> void:
-	if not bool(characters[controlled_id].get("beyonder", false)) or str(characters[controlled_id].get("pathway", "")) != "Vidente":
-		_set_message("A investigação sobrenatural exige o caminho do Vidente.")
+func _seer_step() -> void:
+	if dodge_cooldown > 0.0:
+		_set_message("Você precisa recuperar o equilíbrio. %.1f s." % dodge_cooldown)
 		return
-	if spiritual_fragments <= 0:
-		_set_message("Use Visão Espiritual e encontre rastros antes de investigar.")
+	var actor: Dictionary = characters[controlled_id]
+	if float(actor.stamina) < 15.0:
+		_set_message("Você precisa de 15 pontos de estamina para executar o Passo do Vidente.")
 		return
-	spiritual_fragments -= 1
-	investigation_evidence += 2
-	seer_acting = minf(100.0, seer_acting + 8.0)
-	_set_message("Você analisou um vestígio e registrou duas evidências. Digestão +8%.")
+	var direction: Vector2 = move_vector
+	if direction.length() < 0.1:
+		if not creature_defeated and actor.pos.distance_to(creature_pos) < 150.0:
+			direction = (actor.pos - creature_pos).normalized()
+		else:
+			direction = Vector2.RIGHT
+	actor.pos += direction.normalized() * 150.0
+	actor.pos.x = clampf(actor.pos.x, 32.0, WORLD_W - 32.0)
+	actor.pos.y = clampf(actor.pos.y, 32.0, WORLD_H - 32.0)
+	actor.stamina = maxf(0.0, float(actor.stamina) - 15.0)
+	dodge_cooldown = 4.0
+	player_attack_cooldown = maxf(player_attack_cooldown, 0.2)
+	_set_message("Passo do Vidente! Você se reposicionou rapidamente e escapou do alcance do inimigo.")
+	_reveal_fog()
+	queue_redraw()
+
+func _track_next_ingredient() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	var nearest := Vector2(-1, -1)
+	var nearest_distance := INF
+	for clue in spiritual_clues:
+		if discovered_spiritual_clues.has(clue):
+			continue
+		var distance: float = actor.pos.distance_to(clue)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = clue
+	if nearest.x < 0.0:
+		_set_message("Não há novos vestígios nesta região. Explore outra região para procurar ingredientes e pistas.")
+		return
+	tracked_clue = nearest
+	var direction_name := "leste" if nearest.x > actor.pos.x else "oeste"
+	if absf(nearest.y - actor.pos.y) > absf(nearest.x - actor.pos.x):
+		direction_name = "sul" if nearest.y > actor.pos.y else "norte"
+	_set_message("Você percebe um rastro espiritual ao %s, a aproximadamente %d metros. Pode conter pistas ou componentes da próxima poção." % [direction_name, int(nearest_distance / 32.0)])
+	queue_redraw()
 
 func _divination() -> void:
 	if not bool(characters[controlled_id].get("beyonder", false)) or str(characters[controlled_id].get("pathway", "")) != "Vidente":
@@ -766,7 +786,8 @@ func _attack_creature() -> void:
 		return
 	player_attack_cooldown = 0.45
 	actor.stamina = maxf(0.0, float(actor.stamina) - 8.0)
-	creature_hp = maxi(0, creature_hp - 20)
+	var attack_damage: int = 30 if spiritual_vision_time > 0.0 else 20
+	creature_hp = maxi(0, creature_hp - attack_damage)
 	region_creature_hp[current_region] = creature_hp
 	if creature_hp <= 0:
 		creature_defeated = true
@@ -989,7 +1010,7 @@ func _research() -> void:
 		characters[0].stamina = 150.0
 		seer_acting = 0.0
 		loss_of_control = 0.0
-		equipped_beyonder_skills.clear()
+		equipped_beyonder_skills = ["Visão Espiritual", "Passo do Vidente", "Rastreamento Espiritual"]
 		_build_beyonder_panel()
 		_rebuild_skill_action_bar()
 		_set_message("Poção consumida! Vidente — Sequência 9. Abra Beyonder para escolher até 5 habilidades.")
