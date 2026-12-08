@@ -1383,8 +1383,13 @@ func _update_creature_ai(delta: float) -> void:
 		creature_attack_cooldown = 1.5
 		var incoming_damage: int = creature_attack_damage
 		if bool(target.get("beyonder", false)) and str(target.get("pathway", "")) == "Tolo":
-			var damage_factor: float = 0.65 if int(target.get("sequence", 10)) <= 4 else 0.8
+			var target_sequence: int = int(target.get("sequence", 10))
+			var damage_factor: float = 0.65 if target_sequence <= 4 else 0.8
+			if target_sequence <= 1: damage_factor *= 0.65
+			if target_sequence == 0: damage_factor *= 0.55
 			incoming_damage = maxi(1, int(round(float(incoming_damage) * damage_factor)))
+		if authority_time > 0.0:
+			incoming_damage = maxi(1, int(round(float(incoming_damage) * 0.5)))
 		if bool(target.get("beyonder", false)) and int(target.get("sequence", 10)) <= 8 and randf() < 0.20:
 			_set_message("Esquiva Instintiva! O Palhaço desviou do golpe."); return
 	var new_hp: int = maxi(0, int(target.hp) - incoming_damage)
@@ -2385,7 +2390,7 @@ func _mentor_sequence_three() -> void:
 
 func _mentor_sequence_two() -> void:
 	var actor: Dictionary = characters[controlled_id]
-	if scholar_acting < 100.0:
+	if miracle_acting < 100.0:
 		_set_message("O mentor exige a digestão completa de Scholar of Yore."); return
 	if moon_herb < 7 or creature_essence < 7 or clean_water < 6:
 		_set_message("Poção de Invocador de Milagres: 7 Ervas-da-lua, 7 Essências e 6 Águas limpas."); return
@@ -2401,7 +2406,7 @@ func _mentor_sequence_two() -> void:
 
 func _mentor_sequence_one() -> void:
 	var actor: Dictionary = characters[controlled_id]
-	if miracle_acting < 100.0:
+	if attendant_acting < 100.0:
 		_set_message("O mentor exige a digestão completa de Invocador de Milagres."); return
 	if moon_herb < 8 or creature_essence < 8 or clean_water < 7:
 		_set_message("Poção de Atendente dos Mistérios: 8 Ervas-da-lua, 8 Essências e 7 Águas limpas."); return
@@ -2416,7 +2421,7 @@ func _mentor_sequence_one() -> void:
 
 func _mentor_sequence_zero() -> void:
 	var actor: Dictionary = characters[controlled_id]
-	if attendant_acting < 100.0:
+	if fool_acting < 100.0:
 		_set_message("A ascensão exige a digestão completa de Atendente dos Mistérios."); return
 	if moon_herb < 10 or creature_essence < 10 or clean_water < 10 or spiritual_fragments < 20:
 		_set_message("A ascensão exige 10 Ervas-da-lua, 10 Essências, 10 Águas limpas e 20 Fragmentos espirituais."); return
