@@ -85,7 +85,11 @@ var notebook_panel: PanelContainer
 var notebook_body: Label
 var skill_action_bar: HBoxContainer
 var equipped_beyonder_skills: Array[String] = []
-var available_beyonder_skills: Array[String] = ["Visão Espiritual", "Passo do Vidente"]
+var available_beyonder_skills: Array[String] = ["Visão Espiritual", "Adivinhação"]
+var clown_acting := 0.0
+var paper_substitution_cooldown := 0.0
+var flame_circle_cooldown := 0.0
+var flame_circle_time := 0.0
 var precognition_time := 0.0
 var intuition_warning_cooldown := 0.0
 var intuition_indicator: Label
@@ -339,7 +343,7 @@ func _build_beyonder_panel() -> void:
 	content.add_theme_constant_override("separation", 5)
 	beyonder_panel.add_child(content)
 	var heading := Label.new()
-	heading.text = "CAMINHO DO TOLO — SEQUÊNCIA 9"
+	heading.text = "CAMINHO DO TOLO — SEQUÊNCIA %d: %s" % [int(characters[controlled_id].get("sequence", 9)), _sequence_title(int(characters[controlled_id].get("sequence", 9)))]
 	heading.add_theme_font_size_override("font_size", 15)
 	content.add_child(heading)
 	var explanation := Label.new()
@@ -349,7 +353,7 @@ func _build_beyonder_panel() -> void:
 	var active_heading := Label.new()
 	active_heading.text = "HABILIDADES ATIVAS"
 	content.add_child(active_heading)
-	for skill in available_beyonder_skills:
+	for skill in _skills_for_sequence(int(characters[controlled_id].get("sequence", 9))):
 		var check := CheckButton.new()
 		check.text = skill
 		check.button_pressed = equipped_beyonder_skills.has(skill)
@@ -362,7 +366,14 @@ func _build_beyonder_panel() -> void:
 	passive_intuition.text = "• Intuição Espiritual — alerta quando uma ameaça se aproxima."
 	content.add_child(passive_intuition)
 	var passive_body := Label.new()
-	passive_body.text = "• Corpo Aprimorado — reduz em 20% o dano recebido."
+	var sequence_number: int = int(characters[controlled_id].get("sequence", 9))
+	if sequence_number == 9:
+		passive_body.text = "PASSIVAS: Intuição Espiritual — seta aponta para ameaça próxima; Espiritualidade Aprimorada — reserva espiritual maior."
+	elif sequence_number == 8:
+		passive_body.text = "PASSIVAS: Esquiva Instintiva — 20% de chance de desviar; Agilidade Sobrenatural — mais velocidade e menos gasto de estamina."
+	else:
+		passive_body.text = "PASSIVAS: Corpo de Mágico — controle corporal superior; Reflexos Aprimorados — reação e esquiva melhores."
+	passive_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(passive_body)
 	var acting_status := Label.new()
 	acting_status.text = "Atuação: investigue vestígios, faça deduções e use a adivinhação. Digestão atual: %d%%." % int(seer_acting)
@@ -385,7 +396,7 @@ func _toggle_beyonder_panel() -> void:
 
 func _on_beyonder_skill_toggled(enabled: bool, skill: String) -> void:
 	if enabled:
-		if equipped_beyonder_skills.size() >= 2:
+		if equipped_beyonder_skills.size() >= 5:
 			_set_message("O Vidente pode equipar no máximo 2 habilidades ativas nesta sequência.")
 			_build_beyonder_panel()
 			return
@@ -417,8 +428,53 @@ func _use_beyonder_skill(skill: String) -> void:
 	match skill:
 		"Visão Espiritual":
 			_spiritual_vision()
-		"Passo do Vidente":
+		"Adivinhação":
+			_divination()
+		"Acrobacia":
 			_seer_step()
+		"Círculo de Chamas":
+			_cast_flame_circle()
+		"Substituição de Papel":
+			_cast_paper_substitution()
+
+func _sequence_title(sequence_number: int) -> String:
+	match sequence_number:
+		9: return "Vidente"
+		8: return "Palhaço"
+		7: return "Mágico"
+	return "Desconhecida"
+
+func _skills_for_sequence(sequence_number: int) -> Array[String]:
+	var result: Array[String] = ["Visão Espiritual", "Adivinhação"]
+	if sequence_number <= 8: result.append("Acrobacia")
+	if sequence_number <= 7:
+		result.append("Círculo de Chamas")
+		result.append("Substituição de Papel")
+	return result
+
+func _cast_flame_circle() -> void:
+	if flame_circle_cooldown > 0.0:
+		_set_message("Círculo de Chamas em recarga."); return
+	var actor: Dictionary = characters[controlled_id]
+	if float(actor.get("spirituality", 100.0)) < 25.0 or creature_defeated or actor.pos.distance_to(creature_pos) > 300.0:
+		_set_message("Precisa de 25 de espiritualidade e um inimigo próximo."); return
+	actor["spirituality"] = float(actor.get("spirituality", 100.0)) - 25.0
+	flame_circle_time = 4.0
+	flame_circle_cooldown = 12.0
+	_set_message("Círculo de Chamas! O fogo sobrenatural envolve o inimigo.")
+
+func _cast_paper_substitution() -> void:
+	if paper_substitution_cooldown > 0.0:
+		_set_message("Substituição de Papel em recarga."); return
+	var actor: Dictionary = characters[controlled_id]
+	if float(actor.get("spirituality", 100.0)) < 20.0:
+		_set_message("Espiritualidade insuficiente."); return
+	actor["spirituality"] = float(actor.get("spirituality", 100.0)) - 20.0
+	var away: Vector2 = (actor.pos - creature_pos).normalized() if not creature_defeated else Vector2.RIGHT
+	actor.pos = (actor.pos + away * 125.0).clamp(Vector2(32,32), Vector2(WORLD_W-32,WORLD_H-32))
+	paper_substitution_cooldown = 10.0
+	_set_message("Substituição de Papel! Uma figura de papel recebe o golpe enquanto você reaparece adiante.")
+	queue_redraw()
 
 func _status_text() -> String:
 	var c: Dictionary = characters[controlled_id] if not characters.is_empty() else {}
@@ -433,6 +489,13 @@ func _process(delta: float) -> void:
 	_clamp_camera()
 	hour += delta * 0.18
 	spiritual_vision_time = maxf(0.0, spiritual_vision_time - delta)
+	flame_circle_time = maxf(0.0, flame_circle_time - delta)
+	flame_circle_cooldown = maxf(0.0, flame_circle_cooldown - delta)
+	paper_substitution_cooldown = maxf(0.0, paper_substitution_cooldown - delta)
+	if flame_circle_time > 0.0 and not creature_defeated and characters[controlled_id].pos.distance_to(creature_pos) < 100.0:
+		creature_hp = maxi(0, creature_hp - int(12.0 * delta))
+		region_creature_hp[current_region] = creature_hp
+		if creature_hp <= 0: _on_creature_defeated(true)
 	spiritual_vision_cooldown = maxf(0.0, spiritual_vision_cooldown - delta)
 	precognition_time = maxf(0.0, precognition_time - delta)
 	dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
@@ -469,9 +532,17 @@ func _process(delta: float) -> void:
 				direction.y = float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W))
 		var actor: Dictionary = characters[controlled_id]
 		if direction.length() > 0.05 and float(actor.stamina) > 0.0:
+			var sequence_level: int = int(actor.get("sequence", 10)) if bool(actor.get("beyonder", false)) else 10
 			var move_speed: float = 155.0 if float(actor.stamina) > 18.0 else 85.0
+			var stamina_cost: float = 5.0
+			if sequence_level <= 8:
+				move_speed *= 1.18
+				stamina_cost *= 0.65
+			if sequence_level <= 7:
+				move_speed *= 1.08
+				stamina_cost *= 0.85
 			actor.pos += direction.normalized() * move_speed * delta
-			actor.stamina = maxf(0.0, float(actor.stamina) - 5.0 * delta)
+			actor.stamina = maxf(0.0, float(actor.stamina) - stamina_cost * delta)
 		else:
 			actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 4.0 * delta)
 		actor.pos.x = clamp(actor.pos.x, 32.0, WORLD_W - 32.0)
@@ -596,6 +667,9 @@ func _draw() -> void:
 	_draw_creature()
 	_draw_ground_items()
 	_draw_fog()
+	if flame_circle_time > 0.0 and not creature_defeated:
+		draw_arc(creature_pos, 55.0, 0.0, TAU, 40, Color("#ff8a3d"), 5.0)
+		draw_arc(creature_pos, 66.0, 0.0, TAU, 40, Color("#ffd36b"), 2.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_world() -> void:
@@ -902,7 +976,8 @@ func _try_collect_spiritual_clue(p: Vector2) -> bool:
 			occult_notes_found += 1
 			tracked_clue = Vector2(-1, -1)
 			if bool(characters[controlled_id].get("beyonder", false)) and str(characters[controlled_id].get("pathway", "")) == "Tolo":
-				seer_acting = minf(100.0, seer_acting + 8.0)
+				if int(characters[controlled_id].get("sequence", 9)) == 9: seer_acting = minf(100.0, seer_acting + 8.0)
+				else: clown_acting = minf(100.0, clown_acting + 8.0)
 				_set_message("Você investigou o vestígio como um Vidente: +1 fragmento, +1 evidência e Digestão +8%.")
 			else:
 				_set_message("Você encontrou um vestígio oculto: +1 fragmento e +1 evidência. Continue investigando para decifrar as anotações.")
@@ -1003,9 +1078,21 @@ func _attack_creature() -> void:
 	if player_attack_cooldown > 0.0:
 		return
 	var actor: Dictionary = characters[controlled_id]
-	if actor.pos.distance_to(creature_pos) > 68.0:
-		_set_message("Aproxime-se da criatura para atacar.")
+	if int(actor.get("sequence", 10)) <= 8 and bool(actor.get("beyonder", false)):
+		if player_attack_cooldown > 0.0: return
+		if float(actor.stamina) < 4.0:
+			_set_message("Estamina insuficiente para atacar."); return
+		player_attack_cooldown = 0.38
+		actor.stamina = maxf(0.0, float(actor.stamina) - 4.0)
+		var ranged_damage := 17 if int(actor.get("sequence", 10)) == 8 else 20
+		creature_hp = maxi(0, creature_hp - ranged_damage)
+		if int(actor.get("sequence", 10)) <= 7: creature_hp = maxi(0, creature_hp - 20)
+		region_creature_hp[current_region] = creature_hp
+		_set_message("Palhaço: faca precisa!" if int(actor.get("sequence", 10)) == 8 else "Mágico: sequência de facas e projéteis de ar!")
+		if creature_hp <= 0: _on_creature_defeated(false)
 		return
+	if actor.pos.distance_to(creature_pos) > 68.0:
+		_set_message("Aproxime-se da criatura para atacar."); return
 	if float(actor.stamina) < 8.0:
 		_set_message("Você está sem estamina para atacar.")
 		return
@@ -1074,7 +1161,8 @@ func _on_creature_defeated(beyonder_kill: bool) -> void:
 	spiritual_fragments += 2
 	investigation_evidence += 1
 	if bool(characters[controlled_id].get("beyonder", false)) and str(characters[controlled_id].get("pathway", "")) == "Tolo":
-		seer_acting = minf(100.0, seer_acting + 10.0)
+		if int(characters[controlled_id].get("sequence", 9)) == 9: seer_acting = minf(100.0, seer_acting + 10.0)
+		else: clown_acting = minf(100.0, clown_acting + 10.0)
 	var essence_chance: float = 0.70 if current_region == 2 else (0.55 if current_region == 1 else 0.40)
 	if first_fallen_beyonder:
 		_set_message("O Beyonder Descontrolado caiu. Ele deixou uma MOCHILA no chão. Aproxime-se e toque nela para examinar o conteúdo.")
@@ -1145,7 +1233,9 @@ func _update_creature_ai(delta: float) -> void:
 		var incoming_damage: int = creature_attack_damage
 		if bool(target.get("beyonder", false)) and str(target.get("pathway", "")) == "Tolo":
 			incoming_damage = maxi(1, int(round(float(incoming_damage) * 0.8)))
-		var new_hp: int = maxi(0, int(target.hp) - incoming_damage)
+		if bool(target.get("beyonder", false)) and int(target.get("sequence", 10)) <= 8 and randf() < 0.20:
+			_set_message("Esquiva Instintiva! O Palhaço desviou do golpe."); return
+	var new_hp: int = maxi(0, int(target.hp) - incoming_damage)
 		target.hp = new_hp
 		if new_hp <= 0:
 			target.downed = true
@@ -1551,7 +1641,7 @@ func _research() -> void:
 		ascended["stamina"] = 150.0
 		seer_acting = 0.0
 		loss_of_control = 0.0
-		equipped_beyonder_skills = ["Visão Espiritual", "Passo do Vidente"]
+		equipped_beyonder_skills = ["Visão Espiritual", "Adivinhação"]
 		_build_beyonder_panel()
 		_rebuild_skill_action_bar()
 		_set_message("%s consumiu a poção! Vidente — Sequência 9. As habilidades e a digestão agora pertencem a este personagem." % str(ascended.name))
@@ -1617,7 +1707,7 @@ func _drink_backpack_potion() -> void:
 	ascended["stamina"] = 150.0
 	seer_acting = 0.0
 	loss_of_control = 0.0
-	equipped_beyonder_skills = ["Visão Espiritual", "Passo do Vidente"]
+	equipped_beyonder_skills = ["Visão Espiritual", "Adivinhação"]
 	backpack_dropped = false
 	backpack_panel.visible = false
 	_build_beyonder_panel()
@@ -1631,7 +1721,8 @@ func _initialize_world_npcs() -> void:
 	world_npcs = [
 		{"name":"Elias", "region":0, "pos":Vector2(820, 620), "role":"Recruta", "color":Color("#6e8291"), "dialogue":"Sou um lenhador de Tingen. Perdi meu grupo na floresta. Posso ajudar a reconstruir o abrigo se houver comida e ferramentas." ,"recruited":false},
 		{"name":"Nara", "region":1, "pos":Vector2(420, 1430), "role":"Comerciante", "color":Color("#b18b55"), "dialogue":"Viajo entre os povoados recolhendo materiais. Troco suprimentos por sucata e cristais." ,"recruited":false},
-		{"name":"Alda", "region":1, "pos":Vector2(600, 1510), "role":"Recruta", "color":Color("#8c718d"), "dialogue":"Conheço os caminhos da vila e sei identificar ervas. Não vou me juntar a qualquer grupo: preciso ver que vocês conseguem sobreviver." ,"recruited":false}
+		{"name":"Alda", "region":1, "pos":Vector2(600, 1510), "role":"Recruta", "color":Color("#8c718d"), "dialogue":"Conheço os caminhos da vila e sei identificar ervas. Não vou me juntar a qualquer grupo: preciso ver que vocês conseguem sobreviver." ,"recruited":false},
+		{"name":"O Homem Misterioso", "region":1, "pos":Vector2(900, 1280), "role":"Mentor do Tolo", "color":Color("#39364d"), "dialogue":"O caminho do Tolo ainda guarda muitos segredos.", "recruited":false}
 	]
 
 func _draw_world_npcs() -> void:
@@ -1702,7 +1793,21 @@ func _open_npc_interaction(npc_index: int) -> void:
 	dialogue.text = str(npc.dialogue)
 	dialogue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(dialogue)
-	if str(npc.role) == "Recruta":
+	if str(npc.role) == "Mentor do Tolo":
+		var mentor_button := Button.new()
+		if not bool(characters[controlled_id].get("beyonder", false)) or str(characters[controlled_id].get("pathway", "")) != "Tolo":
+			mentor_button.text = "Conversar"
+			mentor_button.pressed.connect(func(): _set_message("O homem diz: Tenho algo aqui, mas primeiro você precisa se tornar um Vidente."))
+		elif int(characters[controlled_id].get("sequence", 10)) == 9:
+			mentor_button.text = "Desafiar — Sequência 8"
+			mentor_button.pressed.connect(_mentor_sequence_eight)
+		elif int(characters[controlled_id].get("sequence", 10)) == 8:
+			mentor_button.text = "Pedir orientação — Sequência 7"
+			mentor_button.pressed.connect(_mentor_sequence_seven)
+		else:
+			mentor_button.text = "Você já recebeu minha orientação"
+		content.add_child(mentor_button)
+	elif str(npc.role) == "Recruta":
 		var recruit := Button.new()
 		recruit.text = "Convidar para a colônia (8 comida + 4 madeira)" if int(npc.region) == 0 else "Convidar para a colônia (8 comida + 5 sucata)"
 		recruit.pressed.connect(_recruit_world_npc.bind(npc_index))
@@ -1724,6 +1829,34 @@ func _open_npc_interaction(npc_index: int) -> void:
 	close.text = "Encerrar conversa"
 	close.pressed.connect(func(): social_panel.visible = false)
 	content.add_child(close)
+
+func _mentor_sequence_eight() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	if seer_acting < 100.0:
+		_set_message("O homem diz: Tenho algo aqui, mas você precisa digerir sua poção de Vidente primeiro."); return
+	var won: bool = int(actor.get("hp", 100)) >= 50 and not bool(actor.get("downed", false))
+	actor["sequence"] = 8
+	actor["max_stamina"] = 180.0
+	actor["stamina"] = 180.0
+	actor["spirituality"] = 120.0
+	clown_acting = 0.0
+	equipped_beyonder_skills = ["Visão Espiritual", "Adivinhação", "Acrobacia"]
+	_build_beyonder_panel(); _rebuild_skill_action_bar()
+	_set_message(("Você venceu o desafio. " if won else "Você perdeu. O homem diz: Isso deve ajudar. ") + "Ele entregou a poção de Palhaço — Sequência 8.")
+
+func _mentor_sequence_seven() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	if clown_acting < 100.0:
+		_set_message("O homem diz: digira a poção de Palhaço primeiro."); return
+	if moon_herb < 2 or creature_essence < 2 or clean_water < 1:
+		_set_message("O mentor revela os componentes: 2 Ervas-da-lua, 2 Essências de criatura e 1 Água limpa."); return
+	moon_herb -= 2; creature_essence -= 2; clean_water -= 1
+	actor["sequence"] = 7
+	actor["spirituality"] = 150.0
+	actor["max_stamina"] = 210.0; actor["stamina"] = 210.0
+	equipped_beyonder_skills = ["Visão Espiritual", "Adivinhação", "Acrobacia", "Círculo de Chamas", "Substituição de Papel"]
+	_build_beyonder_panel(); _rebuild_skill_action_bar()
+	_set_message("Com a ajuda do mentor, você preparou a poção de Mágico — Sequência 7!")
 
 func _recruit_world_npc(npc_index: int) -> void:
 	if npc_index < 0 or npc_index >= world_npcs.size():
