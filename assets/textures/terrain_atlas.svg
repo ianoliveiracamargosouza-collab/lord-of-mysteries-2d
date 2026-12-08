@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="32" viewBox="0 0 288 32" shape-rendering="crispEdges">
+<defs>
+<pattern id="forest" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#263e2a"/><rect x="1" y="1" width="2" height="2" fill="#355337"/><rect x="5" y="4" width="2" height="1" fill="#1d3223"/></pattern>
+<pattern id="village" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#403a2d"/><rect x="1" y="2" width="3" height="1" fill="#554a36"/><rect x="5" y="6" width="2" height="1" fill="#2e2a24"/></pattern>
+<pattern id="cave" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#29343b"/><rect x="1" y="1" width="2" height="2" fill="#394951"/><rect x="5" y="5" width="2" height="1" fill="#1d272e"/></pattern>
+</defs>
+<g><rect width="96" height="32" fill="url(#forest)"/><rect x="8" y="5" width="3" height="2" fill="#526d3c"/><rect x="23" y="21" width="4" height="2" fill="#49643a"/><rect x="43" y="9" width="3" height="3" fill="#1a3021"/><rect x="70" y="24" width="5" height="2" fill="#526d3c"/><rect x="86" y="7" width="3" height="2" fill="#49643a"/></g>
+<g transform="translate(96 0)"><rect width="96" height="32" fill="url(#village)"/><rect x="7" y="7" width="5" height="2" fill="#6c5a3f"/><rect x="27" y="22" width="4" height="2" fill="#69583d"/><rect x="46" y="5" width="3" height="3" fill="#282721"/><rect x="67" y="15" width="6" height="2" fill="#69583d"/><rect x="85" y="25" width="4" height="2" fill="#292820"/></g>
+<g transform="translate(192 0)"><rect width="96" height="32" fill="url(#cave)"/><path d="M7 7h5v2H7zm22 16h6v2h-6zm28-14h4v3h-4zm20 14h6v2h-6z" fill="#536b70"/><rect x="42" y="3" width="2" height="4" fill="#789a9a"/><rect x="87" y="8" width="3" height="3" fill="#536b70"/></g>
+</svg>
