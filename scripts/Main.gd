@@ -46,7 +46,14 @@ var seer_acting := 0.0
 var loss_of_control := 0.0
 var creature_pos := Vector2(1120, 510)
 var creature_hp := 60
+var creature_max_hp := 60
 var creature_defeated := false
+var creature_attack_cooldown := 0.0
+var creature_attack_damage := 8
+var creature_attack_range := 38.0
+var creature_aggro_range := 340.0
+var creature_move_speed := 68.0
+var player_attack_cooldown := 0.0
 var beyonder_panel: PanelContainer
 var skill_action_bar: HBoxContainer
 var equipped_beyonder_skills: Array[String] = []
@@ -73,9 +80,9 @@ func _generate_world() -> void:
 			if (x * 19 + y * 7) % 37 == 0:
 				bushes.append(Vector2(x * TILE + 16, y * TILE + 16))
 	characters = [
-		{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "job":"Explorador", "selected":true, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "pathway":"", "sequence":10},
-		{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "job":"Coletora", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "sequence":10},
-		{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "job":"Construtor", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "sequence":10}
+		{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "max_hp":100, "downed":false, "job":"Explorador", "selected":true, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "pathway":"", "sequence":10},
+		{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "max_hp":100, "downed":false, "job":"Coletora", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "sequence":10},
+		{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "max_hp":100, "downed":false, "job":"Construtor", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "sequence":10}
 	]
 	buildings = [
 		{"kind":"Abrigo", "pos":Vector2(704, 544), "size":Vector2(96,64), "color":Color(0.35,0.27,0.22)}
@@ -121,8 +128,8 @@ func _create_ui() -> void:
 	bottom.anchor_right = 0.5
 	bottom.anchor_top = 1.0
 	bottom.anchor_bottom = 1.0
-	bottom.offset_left = -250
-	bottom.offset_right = 250
+	bottom.offset_left = -305
+	bottom.offset_right = 305
 	bottom.offset_top = -112
 	bottom.offset_bottom = -8
 	ui.add_child(bottom)
@@ -138,6 +145,7 @@ func _create_ui() -> void:
 	_add_button(actions, "Coletar", _gather)
 	_add_button(actions, "Pesquisar", _research)
 	_add_button(actions, "Beyonder", _toggle_beyonder_panel)
+	_add_button(actions, "Atacar", _attack_creature)
 	skill_action_bar = HBoxContainer.new()
 	skill_action_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	skill_action_bar.add_theme_constant_override("separation", 4)
@@ -307,6 +315,9 @@ func _process(delta: float) -> void:
 	spiritual_vision_time = maxf(0.0, spiritual_vision_time - delta)
 	spiritual_vision_cooldown = maxf(0.0, spiritual_vision_cooldown - delta)
 	precognition_time = maxf(0.0, precognition_time - delta)
+	player_attack_cooldown = maxf(0.0, player_attack_cooldown - delta)
+	creature_attack_cooldown = maxf(0.0, creature_attack_cooldown - delta)
+	_update_creature_ai(delta)
 	intuition_warning_cooldown = maxf(0.0, intuition_warning_cooldown - delta)
 	if equipped_beyonder_skills.has("Intuição Espiritual") and not creature_defeated and intuition_warning_cooldown <= 0.0 and characters[controlled_id].pos.distance_to(creature_pos) < 230.0:
 		intuition_warning_cooldown = 10.0
@@ -603,19 +614,27 @@ func _beyonder_strike() -> void:
 		_set_message("Golpe Beyonder acertou! Vida da criatura: %d/60." % creature_hp)
 
 func _attack_creature() -> void:
+	if not control_mode:
+		_set_message("Ative Controlar para atacar com o personagem.")
+		return
+	if bool(characters[controlled_id].get("downed", false)):
+		_set_message("Este personagem está caído e não pode atacar.")
+		return
 	if creature_defeated:
 		_set_message("A criatura já foi derrotada.")
 		return
+	if player_attack_cooldown > 0.0:
+		return
 	var actor: Dictionary = characters[controlled_id]
-	if actor.pos.distance_to(creature_pos) > 72.0:
+	if actor.pos.distance_to(creature_pos) > 68.0:
 		_set_message("Aproxime-se da criatura para atacar.")
 		return
 	if float(actor.stamina) < 8.0:
 		_set_message("Você está sem estamina para atacar.")
 		return
+	player_attack_cooldown = 0.45
 	actor.stamina = maxf(0.0, float(actor.stamina) - 8.0)
-	creature_hp -= 20
-	loss_of_control = minf(100.0, loss_of_control + 2.0)
+	creature_hp = maxi(0, creature_hp - 20)
 	if creature_hp <= 0:
 		creature_defeated = true
 		spiritual_fragments += 2
@@ -623,7 +642,39 @@ func _attack_creature() -> void:
 		seer_acting = minf(100.0, seer_acting + 10.0)
 		_set_message("Criatura derrotada! Você obteve 2 fragmentos e uma evidência. Digestão +10%.")
 	else:
-		_set_message("Você atingiu a criatura! Vida restante: %d." % creature_hp)
+		_set_message("Ataque físico acertou! Criatura: %d/%d de vida." % [creature_hp, creature_max_hp])
+	queue_redraw()
+
+
+func _update_creature_ai(delta: float) -> void:
+	if creature_defeated:
+		return
+	var target_index := -1
+	var nearest_distance := creature_aggro_range
+	for i in range(characters.size()):
+		var candidate: Dictionary = characters[i]
+		if bool(candidate.get("downed", false)):
+			continue
+		var distance: float = candidate.pos.distance_to(creature_pos)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			target_index = i
+	if target_index == -1:
+		return
+	var target: Dictionary = characters[target_index]
+	if nearest_distance > creature_attack_range:
+		creature_pos = creature_pos.move_toward(target.pos, creature_move_speed * delta)
+	elif creature_attack_cooldown <= 0.0:
+		creature_attack_cooldown = 1.5
+		var new_hp: int = maxi(0, int(target.hp) - creature_attack_damage)
+		target.hp = new_hp
+		if new_hp <= 0:
+			target.downed = true
+			target.task = ""
+			_set_message("%s foi derrubado pela criatura! Derrote-a para proteger os sobreviventes." % str(target.name))
+		else:
+			_set_message("A criatura atacou %s! -%d de vida (%d/%d)." % [str(target.name), creature_attack_damage, new_hp, int(target.max_hp)])
+		queue_redraw()
 
 
 func _draw_creature() -> void:
@@ -635,7 +686,10 @@ func _draw_creature() -> void:
 		draw_arc(creature_pos, 29.0, 0.0, TAU, 32, Color("#f3c96b", 0.95), 3.0)
 	draw_circle(creature_pos + Vector2(-6, -4), 4.0, Color("#d86c8c"))
 	draw_circle(creature_pos + Vector2(6, -4), 4.0, Color("#d86c8c"))
-	draw_string(ThemeDB.fallback_font, creature_pos + Vector2(-25, -25), "Criatura %d/60" % creature_hp, HORIZONTAL_ALIGNMENT_CENTER, 55, 10, Color("#f0d8e4"))
+	draw_string(ThemeDB.fallback_font, creature_pos + Vector2(-35, -29), "Criatura", HORIZONTAL_ALIGNMENT_CENTER, 70, 11, Color("#f0d8e4"))
+	draw_rect(Rect2(creature_pos + Vector2(-24, 22), Vector2(48, 5)), Color("#241a20"))
+	draw_rect(Rect2(creature_pos + Vector2(-24, 22), Vector2(48.0 * float(creature_hp) / float(creature_max_hp), 5)), Color("#d45b70"))
+	draw_string(ThemeDB.fallback_font, creature_pos + Vector2(-28, 40), "%d/%d HP" % [creature_hp, creature_max_hp], HORIZONTAL_ALIGNMENT_CENTER, 56, 9, Color("#f0d8e4"))
 
 func _zoom_in() -> void:
 	zoom_level = min(1.5, zoom_level + 0.1)
