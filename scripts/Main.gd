@@ -18,6 +18,8 @@ var zoom_level := 1.0
 var wood := 18
 var food := 12
 var stone := 5
+var base_storage_capacity := 60
+var warehouse_capacity := 120
 var day := 1
 var hour := 8.0
 var build_mode := ""
@@ -96,9 +98,9 @@ func _generate_world() -> void:
 				bushes.append(Vector2(x * TILE + 16, y * TILE + 16))
 	if characters.is_empty():
 		characters = [
-			{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "max_hp":100, "downed":false, "job":"Explorador", "selected":true, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0},
-			{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "max_hp":100, "downed":false, "job":"Coletora", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0},
-			{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "max_hp":100, "downed":false, "job":"Construtor", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0}
+			{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "max_hp":100, "downed":false, "job":"Explorador", "selected":true, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "work_anim":0.0, "working":false, "moving":false, "facing":Vector2(1,0), "cargo":{}, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0},
+			{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "max_hp":100, "downed":false, "job":"Coletora", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "work_anim":0.0, "working":false, "moving":false, "facing":Vector2(1,0), "cargo":{}, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0},
+			{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "max_hp":100, "downed":false, "job":"Construtor", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "work_anim":0.0, "working":false, "moving":false, "facing":Vector2(1,0), "cargo":{}, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0}
 		]
 	if current_region == 1:
 		for ruin_index in range(11):
@@ -324,7 +326,7 @@ func _status_text() -> String:
 	var stamina_text := ""
 	if not c.is_empty():
 		stamina_text = "\nEstamina %d/%d  •  %s" % [int(c.stamina), int(c.max_stamina), "Beyonder" if c.beyonder else "Humano"]
-	return "Dia %d  •  %02d:00\nMadeira %d   Comida %d   Pedra %d%s\nErva-da-lua %d  •  Água limpa %d  •  Essência %d\nFragmentos espirituais: %d  •  Evidências: %d\nDigestão da poção: %d%%  •  Controle: %d%%" % [day, int(hour), wood, food, stone, stamina_text, moon_herb, clean_water, creature_essence, spiritual_fragments, investigation_evidence, int(seer_acting), int(100.0 - loss_of_control)]
+	return "Dia %d  •  %02d:00\nMadeira %d   Comida %d   Pedra %d%s\nEstoque %d/%d  •  Erva %d  •  Água %d  •  Essência %d\nFragmentos: %d  •  Evidências: %d\nDigestão: %d%%  •  Controle: %d%%" % [day, int(hour), wood, food, stone, stamina_text, _stored_total(), _storage_capacity(), moon_herb, clean_water, creature_essence, spiritual_fragments, investigation_evidence, int(seer_acting), int(100.0 - loss_of_control)]
 
 func _process(delta: float) -> void:
 	if control_mode and controlled_id >= 0:
@@ -389,6 +391,9 @@ func _auto_work(delta: float) -> void:
 		if control_mode and i == controlled_id:
 			continue
 		var actor: Dictionary = characters[i]
+		actor["work_anim"] = float(actor.get("work_anim", 0.0)) + delta
+		actor["working"] = false
+		actor["moving"] = false
 		var task: String = str(actor.get("task", ""))
 		if task == "":
 			actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 5.0 * delta)
@@ -420,6 +425,24 @@ func _auto_work(delta: float) -> void:
 			actor.resting = true
 			continue
 		var nodes: Array[Vector2] = _nodes_for(task)
+		var cargo: Dictionary = actor.get("cargo", {})
+		var cargo_total: int = _cargo_total(cargo)
+		if cargo_total > 0 and (cargo_total >= 6 or nodes.is_empty()):
+			var depot: Vector2 = _storage_position(int(actor.get("region", current_region)))
+			if actor.pos.distance_to(depot) > 24.0:
+				actor["moving"] = true
+				actor["facing"] = (depot - actor.pos).normalized()
+				actor.pos = actor.pos.move_toward(depot, 82.0 * delta)
+				actor.stamina = maxf(0.0, float(actor.stamina) - 1.0 * delta)
+			else:
+				_deposit_cargo(actor)
+				if _cargo_total(actor.get("cargo", {})) == 0:
+					_set_message("%s guardou os materiais no estoque da colônia." % str(actor.name))
+				else:
+					actor["task"] = ""
+					_set_message("Estoque cheio! Construa um Armazém para ampliar a capacidade.")
+				continue
+			continue
 		if nodes.is_empty():
 			actor["task"] = ""
 			actor.work_timer = 0.0
@@ -430,16 +453,20 @@ func _auto_work(delta: float) -> void:
 			if actor.pos.distance_to(node) < actor.pos.distance_to(target):
 				target = node
 		if actor.pos.distance_to(target) > 20.0:
+			actor["moving"] = true
+			actor["facing"] = (target - actor.pos).normalized()
 			actor.pos = actor.pos.move_toward(target, 75.0 * delta)
 			actor.stamina = maxf(0.0, float(actor.stamina) - 1.5 * delta)
 		else:
+			actor["working"] = true
+			actor["facing"] = (target - actor.pos).normalized() if actor.pos.distance_to(target) > 0.1 else actor.get("facing", Vector2(1,0))
 			actor.work_timer = float(actor.work_timer) + delta
 			if float(actor.work_timer) >= 3.0:
 				actor.work_timer = 0.0
 				var work_cost: float = 7.0 if bool(actor.beyonder) else 12.0
 				actor.stamina = maxf(0.0, float(actor.stamina) - work_cost)
-				_yield_resource(task, target)
-				_set_message("%s coletou %s e está procurando o próximo ponto. Estamina: %d/%d." % [str(actor.name), task, int(actor.stamina), int(actor.max_stamina)])
+				_yield_resource(task, target, actor)
+				_set_message("%s coletou %s. Carga: %d/6." % [str(actor.name), task, _cargo_total(actor.get("cargo", {}))])
 
 func _draw() -> void:
 	var screen_center: Vector2 = get_viewport_rect().size / 2.0
@@ -556,7 +583,17 @@ func _draw_buildings() -> void:
 		if int(b.get("region", 0)) != current_region:
 			continue
 		var r := Rect2(b.pos - b.size * 0.5, b.size)
-		if str(b.kind) == "Plantação":
+		if str(b.kind) == "Armazém":
+			draw_rect(Rect2(r.position + Vector2(3, 7), r.size), Color("#121811", 0.45))
+			draw_rect(r, Color("#755332"))
+			draw_rect(r, Color("#30251d"), false, 3.0)
+			draw_colored_polygon(PackedVector2Array([Vector2(r.position.x - 5, r.position.y + 13), Vector2(r.position.x + r.size.x * 0.5, r.position.y - 12), Vector2(r.end.x + 5, r.position.y + 13)]), Color("#493226"))
+			for crate_index in range(3):
+				var crate_pos := r.position + Vector2(10 + crate_index * 24, 29)
+				draw_rect(Rect2(crate_pos, Vector2(18, 18)), Color("#a47743"))
+				draw_line(crate_pos + Vector2(2, 2), crate_pos + Vector2(16, 16), Color("#5b4028"), 2.0)
+				draw_line(crate_pos + Vector2(16, 2), crate_pos + Vector2(2, 16), Color("#5b4028"), 2.0)
+		elif str(b.kind) == "Plantação":
 			draw_rect(r, Color("#4b3928"))
 			for row in range(3):
 				var y: float = r.position.y + 10 + row * 13
@@ -595,11 +632,31 @@ func _draw_characters() -> void:
 			continue
 		var p: Vector2 = c.pos
 		draw_circle(p + Vector2(1, 8), 7.0, Color("#0b100d", 0.55))
-		draw_rect(Rect2(p + Vector2(-6, -7), Vector2(12, 17)), c.color)
-		draw_rect(Rect2(p + Vector2(-6, -7), Vector2(12, 4)), c.color.darkened(0.28))
-		draw_rect(Rect2(p + Vector2(-4, 1), Vector2(3, 8)), Color("#332c27"))
-		draw_rect(Rect2(p + Vector2(2, 1), Vector2(3, 8)), Color("#332c27"))
-		draw_circle(p + Vector2(0, -10), 6, Color("#c49a78"))
+		var anim_phase: float = float(c.get("work_anim", 0.0)) * (9.0 if bool(c.get("working", false)) else 5.0)
+		var walk_bob: float = sin(anim_phase) * 1.8 if bool(c.get("moving", false)) else 0.0
+		var body_pos := p + Vector2(0, walk_bob)
+		draw_rect(Rect2(body_pos + Vector2(-6, -7), Vector2(12, 17)), c.color)
+		draw_rect(Rect2(body_pos + Vector2(-6, -7), Vector2(12, 4)), c.color.darkened(0.28))
+		var leg_swing: float = sin(anim_phase) * 3.0 if bool(c.get("moving", false)) else 0.0
+		draw_line(body_pos + Vector2(-3, 8), body_pos + Vector2(-4 - leg_swing, 16), Color("#332c27"), 3.0)
+		draw_line(body_pos + Vector2(3, 8), body_pos + Vector2(4 + leg_swing, 16), Color("#332c27"), 3.0)
+		draw_circle(body_pos + Vector2(0, -10), 6, Color("#c49a78"))
+		var facing: Vector2 = c.get("facing", Vector2(1,0)).normalized()
+		var hand_start: Vector2 = body_pos + facing * 5.0 + Vector2(0, -2)
+		if bool(c.get("working", false)):
+			var swing: float = sin(anim_phase) * 7.0
+			var tool_tip: Vector2 = hand_start + facing * 13.0 + Vector2(swing, -8.0 - absf(swing) * 0.35)
+			draw_line(body_pos + Vector2(-5, -3), hand_start, Color("#c49a78"), 3.0)
+			draw_line(hand_start, tool_tip, Color("#765536"), 2.5)
+			if str(c.get("task", "")) == "madeira":
+				draw_line(tool_tip, tool_tip + Vector2(5, -5), Color("#c2c7bd"), 4.0)
+			elif str(c.get("task", "")) == "pedra":
+				draw_line(tool_tip, tool_tip + Vector2(-5, -5), Color("#aeb7b2"), 4.0)
+			else:
+				draw_circle(tool_tip, 3.0, Color("#7b9c45"))
+		else:
+			draw_line(body_pos + Vector2(-5, -3), body_pos + Vector2(-8, 3), Color("#c49a78"), 2.5)
+			draw_line(body_pos + Vector2(5, -3), body_pos + Vector2(8, 3), Color("#c49a78"), 2.5)
 		draw_rect(Rect2(p + Vector2(-6, -15), Vector2(12, 4)), Color("#302b29"))
 		if c.id == controlled_id:
 			draw_arc(p, 18, 0, TAU, 32, Color("#f2c96c"), 2.5)
@@ -925,7 +982,7 @@ func _toggle_control() -> void:
 	queue_redraw()
 
 func _cycle_build() -> void:
-	var options := ["Casa", "Plantação"]
+	var options := ["Casa", "Plantação", "Armazém"]
 	if lab_unlocked:
 		options.append("Laboratório")
 	var idx := options.find(build_mode)
@@ -975,22 +1032,91 @@ func _assign_collection(kind: String) -> void:
 	collection_panel.visible = false
 	_set_message("%s vai coletar %s." % [characters[controlled_id].name, kind])
 
-func _yield_resource(kind: String, target: Vector2 = Vector2.ZERO) -> void:
-	# Cada ponto é consumido fisicamente do mapa após a coleta.
-	if kind == "madeira":
-		wood += 3
-		if target != Vector2.ZERO:
-			trees.erase(target)
-	elif kind == "pedra":
-		stone += 2
-		if target != Vector2.ZERO:
-			rocks.erase(target)
+func _yield_resource(kind: String, target: Vector2 = Vector2.ZERO, actor: Dictionary = {}) -> void:
+	# A carga fica com o trabalhador até ele voltar ao abrigo ou armazém.
+	if actor.is_empty():
+		if kind == "madeira":
+			wood += 3
+		elif kind == "pedra":
+			stone += 2
+		else:
+			food += 2
+			moon_herb += 1
+			clean_water += 1
 	else:
-		food += 2
-		moon_herb += 1
-		clean_water += 1
-		if target != Vector2.ZERO:
-			bushes.erase(target)
+		var cargo: Dictionary = actor.get("cargo", {})
+		if kind == "madeira":
+			cargo["madeira"] = int(cargo.get("madeira", 0)) + 3
+		elif kind == "pedra":
+			cargo["pedra"] = int(cargo.get("pedra", 0)) + 2
+		else:
+			cargo["comida"] = int(cargo.get("comida", 0)) + 2
+			cargo["erva"] = int(cargo.get("erva", 0)) + 1
+			cargo["agua"] = int(cargo.get("agua", 0)) + 1
+		actor["cargo"] = cargo
+	# Cada ponto é consumido fisicamente do mapa após a coleta.
+	if kind == "madeira" and target != Vector2.ZERO:
+		trees.erase(target)
+	elif kind == "pedra" and target != Vector2.ZERO:
+		rocks.erase(target)
+	elif target != Vector2.ZERO:
+		bushes.erase(target)
+	if status_label != null:
+		status_label.text = _status_text()
+	queue_redraw()
+
+func _cargo_total(cargo: Dictionary) -> int:
+	var total := 0
+	for amount in cargo.values():
+		total += int(amount)
+	return total
+
+func _stored_total() -> int:
+	return wood + stone + food + moon_herb + clean_water + creature_essence
+
+func _storage_capacity() -> int:
+	var capacity := base_storage_capacity
+	for building in buildings:
+		if str(building.get("kind", "")) == "Armazém":
+			capacity += warehouse_capacity
+	return capacity
+
+func _storage_position(region_id: int) -> Vector2:
+	var chosen := Vector2(704, 544)
+	var nearest := INF
+	for building in buildings:
+		if int(building.get("region", 0)) != region_id:
+			continue
+		if str(building.get("kind", "")) != "Abrigo" and str(building.get("kind", "")) != "Armazém":
+			continue
+		var distance: float = building.pos.distance_to(characters[0].pos) if not characters.is_empty() else 0.0
+		if distance < nearest:
+			nearest = distance
+			chosen = building.pos + Vector2(0, building.size.y * 0.5 + 22)
+	return chosen
+
+func _deposit_cargo(actor: Dictionary) -> void:
+	var cargo: Dictionary = actor.get("cargo", {})
+	var free_space: int = maxi(0, _storage_capacity() - _stored_total())
+	var keys: Array[String] = ["madeira", "pedra", "comida", "erva", "agua"]
+	for key in keys:
+		if free_space <= 0:
+			break
+		var amount: int = int(cargo.get(key, 0))
+		var accepted: int = mini(amount, free_space)
+		if key == "madeira":
+			wood += accepted
+		elif key == "pedra":
+			stone += accepted
+		elif key == "comida":
+			food += accepted
+		elif key == "erva":
+			moon_herb += accepted
+		elif key == "agua":
+			clean_water += accepted
+		cargo[key] = amount - accepted
+		free_space -= accepted
+	actor["cargo"] = cargo
 	if status_label != null:
 		status_label.text = _status_text()
 	queue_redraw()
@@ -1091,9 +1217,9 @@ func _handle_world_click(p: Vector2) -> void:
 		_change_region(-1)
 		return
 	if build_mode != "":
-		var costs: Dictionary = {"Casa":[8,0], "Plantação":[3,0], "Laboratório":[10,4]}
-		var sizes: Dictionary = {"Casa":Vector2(64,64), "Plantação":Vector2(80,48), "Laboratório":Vector2(80,64)}
-		var colors: Dictionary = {"Casa":Color(0.34,0.26,0.21), "Plantação":Color(0.24,0.35,0.18), "Laboratório":Color(0.25,0.23,0.37)}
+		var costs: Dictionary = {"Casa":[8,0], "Plantação":[3,0], "Armazém":[12,6], "Laboratório":[10,4]}
+		var sizes: Dictionary = {"Casa":Vector2(64,64), "Plantação":Vector2(80,48), "Armazém":Vector2(88,64), "Laboratório":Vector2(80,64)}
+		var colors: Dictionary = {"Casa":Color(0.34,0.26,0.21), "Plantação":Color(0.24,0.35,0.18), "Armazém":Color(0.43,0.32,0.20), "Laboratório":Color(0.25,0.23,0.37)}
 		var snapped_pos := Vector2(floor(p.x / TILE) * TILE + TILE * 0.5, floor(p.y / TILE) * TILE + TILE * 0.5)
 		var size: Vector2 = sizes[build_mode]
 		var cost: Array = costs[build_mode]
