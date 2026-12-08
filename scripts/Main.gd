@@ -88,6 +88,12 @@ var equipped_beyonder_skills: Array[String] = []
 var available_beyonder_skills: Array[String] = ["Visão Espiritual", "Adivinhação"]
 var clown_acting := 0.0
 var magician_acting := 0.0
+var marionettist_acting := 0.0
+var spirit_thread_targeting := false
+var spirit_thread_time := 0.0
+var spirit_thread_cooldown := 0.0
+var marionettes: Array[Dictionary] = []
+var marionette_control_mode := false
 var remembered_identity := ""
 var remembered_identity_role := ""
 var remembered_identity_color := Color("#8b8b8b")
@@ -409,7 +415,7 @@ func _toggle_beyonder_panel() -> void:
 
 func _on_beyonder_skill_toggled(enabled: bool, skill: String) -> void:
 	if enabled:
-		if equipped_beyonder_skills.size() >= 7:
+		if equipped_beyonder_skills.size() >= 9:
 			_set_message("O Vidente pode equipar no máximo 2 habilidades ativas nesta sequência.")
 			_build_beyonder_panel()
 			return
@@ -453,6 +459,10 @@ func _use_beyonder_skill(skill: String) -> void:
 			_toggle_facial_disguise()
 		"Mudança Corporal":
 			_toggle_body_alteration()
+		"Fios Espirituais":
+			_start_spirit_threads()
+		"Controle de Marionete":
+			_toggle_marionette_control()
 
 func _sequence_title(sequence_number: int) -> String:
 	match sequence_number:
@@ -460,6 +470,7 @@ func _sequence_title(sequence_number: int) -> String:
 		8: return "Palhaço"
 		7: return "Mágico"
 		6: return "Sem Rosto"
+		5: return "Marionetista"
 	return "Desconhecida"
 
 func _skills_for_sequence(sequence_number: int) -> Array[String]:
@@ -471,6 +482,9 @@ func _skills_for_sequence(sequence_number: int) -> Array[String]:
 	if sequence_number <= 6:
 		result.append("Transformação Facial")
 		result.append("Mudança Corporal")
+	if sequence_number <= 5:
+		result.append("Fios Espirituais")
+		result.append("Controle de Marionete")
 	return result
 
 func _cast_flame_circle() -> void:
@@ -503,9 +517,10 @@ func _status_text() -> String:
 	if not c.is_empty():
 		stamina_text = "\nEstamina %d/%d  •  %s" % [int(c.stamina), int(c.max_stamina), "Beyonder" if c.beyonder else "Humano"]
 	var disguise_text := ""
+	var puppet_text := "\nMarionetes: %d  •  Ordem: %s" % [marionettes.size(), "Atacar" if marionette_control_mode else "Seguir"] if not marionettes.is_empty() else ""
 	if active_disguise != "":
 		disguise_text = "\nIdentidade: %s  •  Suspeita: %d%%" % [active_disguise, int(disguise_suspicion)]
-	return ("Dia %d  •  %02d:00  •  Sobreviventes %d\nMadeira %d   Comida %d   Pedra %d%s\nSucata %d   Cristal %d\nEstoque %d/%d  •  Erva %d  •  Água %d  •  Essência %d\nFragmentos: %d  •  Evidências: %d\nDigestão: %d%%  •  Controle: %d%%" % [day, int(hour), characters.size(), wood, food, stone, stamina_text, scrap, crystal, _stored_total(), _storage_capacity(), moon_herb, clean_water, creature_essence, spiritual_fragments, investigation_evidence, int(seer_acting), int(100.0 - loss_of_control)]) + disguise_text
+	return ("Dia %d  •  %02d:00  •  Sobreviventes %d\nMadeira %d   Comida %d   Pedra %d%s\nSucata %d   Cristal %d\nEstoque %d/%d  •  Erva %d  •  Água %d  •  Essência %d\nFragmentos: %d  •  Evidências: %d\nDigestão: %d%%  •  Controle: %d%%" % [day, int(hour), characters.size(), wood, food, stone, stamina_text, scrap, crystal, _stored_total(), _storage_capacity(), moon_herb, clean_water, creature_essence, spiritual_fragments, investigation_evidence, int(seer_acting), int(100.0 - loss_of_control)]) + disguise_text + puppet_text
 
 func _process(delta: float) -> void:
 	if control_mode and controlled_id >= 0:
@@ -514,6 +529,16 @@ func _process(delta: float) -> void:
 	hour += delta * 0.18
 	spiritual_vision_time = maxf(0.0, spiritual_vision_time - delta)
 	flame_circle_time = maxf(0.0, flame_circle_time - delta)
+	spirit_thread_cooldown = maxf(0.0, spirit_thread_cooldown - delta)
+	if spirit_thread_targeting and not creature_defeated:
+		spirit_thread_time += delta
+		if characters[controlled_id].pos.distance_to(creature_pos) > 190.0:
+			spirit_thread_targeting = false
+			spirit_thread_time = 0.0
+			_set_message("Os fios espirituais se romperam: você se afastou demais.")
+		elif spirit_thread_time >= 4.0:
+			_capture_creature_as_marionette()
+	_update_marionettes(delta)
 	disguise_suspicion = maxf(0.0, disguise_suspicion - delta * 1.5)
 	flame_circle_cooldown = maxf(0.0, flame_circle_cooldown - delta)
 	paper_substitution_cooldown = maxf(0.0, paper_substitution_cooldown - delta)
@@ -687,6 +712,7 @@ func _draw() -> void:
 	_draw_buildings()
 	_draw_characters()
 	_draw_world_npcs()
+	_draw_marionettes()
 	_draw_spiritual_clues()
 	_draw_region_exit()
 	_draw_creature()
@@ -1014,6 +1040,7 @@ func _try_collect_spiritual_clue(p: Vector2) -> bool:
 				if int(characters[controlled_id].get("sequence", 9)) == 9: seer_acting = minf(100.0, seer_acting + 8.0)
 				elif int(characters[controlled_id].get("sequence", 9)) == 8: clown_acting = minf(100.0, clown_acting + 8.0)
 				elif int(characters[controlled_id].get("sequence", 9)) == 7: magician_acting = minf(100.0, magician_acting + 8.0)
+		elif int(characters[controlled_id].get("sequence", 9)) == 6: marionettist_acting = minf(100.0, marionettist_acting + 8.0)
 				_set_message("Você investigou o vestígio como um Vidente: +1 fragmento, +1 evidência e Digestão +8%.")
 			else:
 				_set_message("Você encontrou um vestígio oculto: +1 fragmento e +1 evidência. Continue investigando para decifrar as anotações.")
@@ -1200,6 +1227,7 @@ func _on_creature_defeated(beyonder_kill: bool) -> void:
 		if int(characters[controlled_id].get("sequence", 9)) == 9: seer_acting = minf(100.0, seer_acting + 10.0)
 		elif int(characters[controlled_id].get("sequence", 9)) == 8: clown_acting = minf(100.0, clown_acting + 10.0)
 		elif int(characters[controlled_id].get("sequence", 9)) == 7: magician_acting = minf(100.0, magician_acting + 10.0)
+		elif int(characters[controlled_id].get("sequence", 9)) == 6: marionettist_acting = minf(100.0, marionettist_acting + 10.0)
 	var essence_chance: float = 0.70 if current_region == 2 else (0.55 if current_region == 1 else 0.40)
 	if first_fallen_beyonder:
 		_set_message("O Beyonder Descontrolado caiu. Ele deixou uma MOCHILA no chão. Aproxime-se e toque nela para examinar o conteúdo.")
@@ -1861,6 +1889,9 @@ func _open_npc_interaction(npc_index: int) -> void:
 		elif int(characters[controlled_id].get("sequence", 10)) == 7:
 			mentor_button.text = "Pedir poção — Sequência 6"
 			mentor_button.pressed.connect(_mentor_sequence_six)
+		elif int(characters[controlled_id].get("sequence", 10)) == 6:
+			mentor_button.text = "Pedir poção — Sequência 5"
+			mentor_button.pressed.connect(_mentor_sequence_five)
 		else:
 			mentor_button.text = "Você já recebeu minha orientação"
 		content.add_child(mentor_button)
@@ -1915,6 +1946,112 @@ func _mentor_sequence_seven() -> void:
 	_build_beyonder_panel(); _rebuild_skill_action_bar()
 	_set_message("Com a ajuda do mentor, você preparou a poção de Mágico — Sequência 7!")
 
+
+func _start_spirit_threads() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	if int(actor.get("sequence", 10)) != 5:
+		_set_message("Fios Espirituais exige a Sequência 5 — Marionetista.")
+		return
+	if not marionettes.is_empty():
+		_set_message("Você já possui uma marionete. Use Controle de Marionete para dar ordens.")
+		return
+	if spirit_thread_cooldown > 0.0:
+		_set_message("Os fios espirituais ainda estão se recuperando.")
+		return
+	if creature_defeated or actor.pos.distance_to(creature_pos) > 190.0:
+		_set_message("Aproxime-se de uma criatura viva para alcançar seus fios espirituais.")
+		return
+	if creature_hp > int(float(creature_max_hp) * 0.35):
+		_set_message("Enfraqueça a criatura até ela ficar com 35% da vida ou menos.")
+		return
+	if float(actor.get("spirituality", 100.0)) < 30.0:
+		_set_message("Espiritualidade insuficiente: são necessários 30 pontos.")
+		return
+	actor["spirituality"] = float(actor.get("spirituality", 100.0)) - 30.0
+	spirit_thread_targeting = true
+	spirit_thread_time = 0.0
+	_set_message("Fios conectados! Fique perto por 4 segundos para dominar a criatura.")
+
+func _capture_creature_as_marionette() -> void:
+	spirit_thread_targeting = false
+	spirit_thread_time = 0.0
+	spirit_thread_cooldown = 18.0
+	var captured_name: String = creature_name
+	marionettes.append({"name":captured_name, "pos":creature_pos + Vector2(42, 0), "region":current_region, "mode":"seguir", "attack_cooldown":0.0})
+	creature_defeated = true
+	region_creature_defeated[current_region] = true
+	region_creature_hp[current_region] = 0
+	region_creature_respawn_day[current_region] = day + 2
+	region_creature_variant[current_region] = posmod(region_creature_variant[current_region] + 1, 3)
+	marionettist_acting = minf(100.0, marionettist_acting + 20.0)
+	_set_message("%s agora é sua marionete permanente! Ela seguirá você e poderá atacar por sua ordem." % captured_name)
+	queue_redraw()
+
+func _toggle_marionette_control() -> void:
+	if marionettes.is_empty():
+		_set_message("Você ainda não possui marionetes. Enfraqueça uma criatura e use Fios Espirituais.")
+		return
+	marionette_control_mode = not marionette_control_mode
+	for i in range(marionettes.size()):
+		marionettes[i]["mode"] = "atacar" if marionette_control_mode else "seguir"
+	_set_message("Ordem: " + ("atacar a criatura próxima" if marionette_control_mode else "seguir e proteger você") + ".")
+
+func _update_marionettes(delta: float) -> void:
+	for i in range(marionettes.size()):
+		var puppet: Dictionary = marionettes[i]
+		if int(puppet.get("region", 0)) != current_region:
+			continue
+		var actor_pos: Vector2 = characters[controlled_id].pos
+		if str(puppet.get("mode", "seguir")) == "atacar" and not creature_defeated:
+			if puppet.pos.distance_to(creature_pos) > 48.0:
+				puppet.pos = puppet.pos.move_toward(creature_pos, 105.0 * delta)
+			elif float(puppet.get("attack_cooldown", 0.0)) <= 0.0:
+				puppet["attack_cooldown"] = 1.4
+				creature_hp = maxi(0, creature_hp - 8)
+				region_creature_hp[current_region] = creature_hp
+				if creature_hp <= 0:
+					_on_creature_defeated(false)
+		else:
+			var follow_point: Vector2 = actor_pos + Vector2(-36.0 - float(i) * 18.0, 24.0 + float(i % 2) * 18.0)
+			if puppet.pos.distance_to(follow_point) > 42.0:
+				puppet.pos = puppet.pos.move_toward(follow_point, 120.0 * delta)
+		marionettes[i] = puppet
+
+func _draw_marionettes() -> void:
+	for puppet in marionettes:
+		if int(puppet.get("region", 0)) != current_region:
+			continue
+		var p: Vector2 = puppet.pos
+		draw_line(p + Vector2(-18, -22), p + Vector2(18, -22), Color("#b99be8", 0.8), 1.5)
+		draw_line(p + Vector2(-13, -17), p + Vector2(-13, 14), Color("#b99be8", 0.65), 1.0)
+		draw_line(p + Vector2(13, -17), p + Vector2(13, 14), Color("#b99be8", 0.65), 1.0)
+		draw_rect(Rect2(p + Vector2(-8, -7), Vector2(16, 19)), Color("#655477"))
+		draw_circle(p + Vector2(0, -13), 7.0, Color("#b6a0c9"))
+		draw_circle(p + Vector2(-3, -14), 1.5, Color("#f0d7ff"))
+		draw_circle(p + Vector2(3, -14), 1.5, Color("#f0d7ff"))
+		draw_string(ThemeDB.fallback_font, p + Vector2(-62, -27), str(puppet.get("name", "Marionete")), HORIZONTAL_ALIGNMENT_CENTER, 124, 10, Color("#d9c5f5"))
+
+func _mentor_sequence_five() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	if marionettist_acting < 100.0:
+		_set_message("O mentor diz: digira a poção de Sem Rosto primeiro.")
+		return
+	if moon_herb < 4 or creature_essence < 4 or clean_water < 3:
+		_set_message("Reúna 4 Ervas-da-lua, 4 Essências de criatura e 3 Águas limpas para a poção.")
+		return
+	moon_herb -= 4
+	creature_essence -= 4
+	clean_water -= 3
+	actor["sequence"] = 5
+	actor["spirituality"] = 240.0
+	actor["max_stamina"] = 260.0
+	actor["stamina"] = 260.0
+	equipped_beyonder_skills = ["Visão Espiritual", "Adivinhação", "Acrobacia", "Círculo de Chamas", "Substituição de Papel", "Transformação Facial", "Mudança Corporal", "Fios Espirituais", "Controle de Marionete"]
+	_build_beyonder_panel()
+	_rebuild_skill_action_bar()
+	_set_message("Poção de Marionetista — Sequência 5 consumida! Enfraqueça uma criatura, conecte os fios e domine-a.")
+	if status_label != null:
+		status_label.text = _status_text()
 
 func _remember_npc_identity(npc_index: int) -> void:
 	if npc_index < 0 or npc_index >= world_npcs.size():
