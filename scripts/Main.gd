@@ -61,6 +61,7 @@ var spiritual_clues: Array[Vector2] = []
 var discovered_spiritual_clues: Array[Vector2] = []
 var spiritual_fragments := 0
 var investigation_evidence := 0
+var occult_notes_found := 0
 var divination_unlocked := false
 var seer_acting := 0.0
 var loss_of_control := 0.0
@@ -75,18 +76,21 @@ var creature_aggro_range := 460.0
 var creature_move_speed := 68.0
 var player_attack_cooldown := 0.0
 var beyonder_panel: PanelContainer
+var notebook_panel: PanelContainer
+var notebook_body: Label
 var skill_action_bar: HBoxContainer
 var equipped_beyonder_skills: Array[String] = []
 var available_beyonder_skills: Array[String] = ["Visão Espiritual", "Passo do Vidente", "Rastreamento Espiritual"]
 var precognition_time := 0.0
 var intuition_warning_cooldown := 0.0
+var acting_action_cooldown := 0.0
 var dodge_cooldown := 0.0
 var tracked_clue := Vector2(-1, -1)
 
 func _ready() -> void:
 	_generate_world()
 	_reveal_fog()
-	spiritual_clues = [Vector2(500, 310), Vector2(980, 420), Vector2(1180, 720), Vector2(420, 780), Vector2(1850, 1160), Vector2(2780, 2040), Vector2(3450, 2700)]
+	spiritual_clues = [Vector2(740, 520), Vector2(500, 310), Vector2(980, 420), Vector2(1180, 720), Vector2(420, 780), Vector2(1850, 1160), Vector2(2780, 2040), Vector2(3450, 2700)]
 	_create_ui()
 	queue_redraw()
 
@@ -210,6 +214,31 @@ func _create_ui() -> void:
 	bottom_content.add_child(skill_action_bar)
 	_rebuild_skill_action_bar()
 
+	notebook_panel = PanelContainer.new()
+	notebook_panel.position = Vector2(230, 76)
+	notebook_panel.custom_minimum_size = Vector2(500, 390)
+	notebook_panel.visible = false
+	ui.add_child(notebook_panel)
+	var notebook_layout := VBoxContainer.new()
+	notebook_panel.add_child(notebook_layout)
+	var notebook_heading := Label.new()
+	notebook_heading.text = "CADERNO DE INVESTIGAÇÃO"
+	notebook_heading.add_theme_font_size_override("font_size", 18)
+	notebook_layout.add_child(notebook_heading)
+	var notebook_scroll := ScrollContainer.new()
+	notebook_scroll.custom_minimum_size = Vector2(480, 320)
+	notebook_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	notebook_layout.add_child(notebook_scroll)
+	notebook_body = Label.new()
+	notebook_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	notebook_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	notebook_body.text = "Ainda não há anotações."
+	notebook_scroll.add_child(notebook_body)
+	var notebook_close := Button.new()
+	notebook_close.text = "Fechar caderno"
+	notebook_close.pressed.connect(func(): notebook_panel.visible = false)
+	notebook_layout.add_child(notebook_close)
+
 	beyonder_panel = PanelContainer.new()
 	beyonder_panel.position = Vector2(250, 105)
 	beyonder_panel.custom_minimum_size = Vector2(340, 0)
@@ -279,7 +308,7 @@ func _build_beyonder_panel() -> void:
 	heading.add_theme_font_size_override("font_size", 15)
 	content.add_child(heading)
 	var explanation := Label.new()
-	explanation.text = "Combate, mobilidade e rastreamento de pistas para descobrir a próxima poção."
+	explanation.text = "Sequência 9 — Vidente. Investigue, deduza e preveja para digerir a poção. O limite atual é de 3 habilidades equipadas."
 	explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(explanation)
 	for skill in available_beyonder_skills:
@@ -288,6 +317,14 @@ func _build_beyonder_panel() -> void:
 		check.button_pressed = equipped_beyonder_skills.has(skill)
 		check.toggled.connect(_on_beyonder_skill_toggled.bind(skill))
 		content.add_child(check)
+	var acting_status := Label.new()
+	acting_status.text = "Atuação: investigue vestígios, faça deduções e use a adivinhação. Digestão atual: %d%%." % int(seer_acting)
+	acting_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(acting_status)
+	var divination_button := Button.new()
+	divination_button.text = "Realizar Adivinhação (3 evidências + 2 fragmentos)"
+	divination_button.pressed.connect(_divination)
+	content.add_child(divination_button)
 	var close_button := Button.new()
 	close_button.text = "Fechar"
 	close_button.pressed.connect(func(): beyonder_panel.visible = false)
@@ -302,7 +339,7 @@ func _toggle_beyonder_panel() -> void:
 func _on_beyonder_skill_toggled(enabled: bool, skill: String) -> void:
 	if enabled:
 		if equipped_beyonder_skills.size() >= 3:
-			_set_message("O Vidente possui 3 habilidades fundamentais nesta sequência.")
+			_set_message("O Vidente pode equipar no máximo 3 habilidades nesta sequência.")
 			_build_beyonder_panel()
 			return
 		if not equipped_beyonder_skills.has(skill):
@@ -362,10 +399,10 @@ func _process(delta: float) -> void:
 		intuition_warning_cooldown = 10.0
 		_set_message("Sua Intuição Espiritual alerta: uma presença hostil está próxima!")
 	loss_of_control = maxf(0.0, loss_of_control - delta * 0.12)
-	if loss_of_control >= 100.0 and bool(characters[0].get("beyonder", false)):
-		characters[0].hp = max(1, int(characters[0].hp) - 1)
+	if loss_of_control >= 100.0 and bool(characters[controlled_id].get("beyonder", false)):
+		characters[controlled_id].hp = max(1, int(characters[controlled_id].hp) - 1)
 		loss_of_control = 75.0
-		_set_message("Sua mente vacilou! Você sofreu uma crise de perda de controle.")
+		_set_message("%s sofreu uma crise de perda de controle!" % str(characters[controlled_id].name))
 	if hour >= 24.0:
 		hour -= 24.0
 		day += 1
@@ -775,33 +812,39 @@ func _spiritual_vision() -> void:
 	queue_redraw()
 
 func _draw_spiritual_clues() -> void:
-	if tracked_clue.x >= 0.0:
-		var tracker_origin: Vector2 = characters[controlled_id].pos
-		draw_line(tracker_origin, tracked_clue, Color("#e8c875", 0.72), 2.0)
-		draw_arc(tracked_clue, 24.0, 0.0, TAU, 32, Color("#f2d17c"), 3.0)
-	if spiritual_vision_time <= 0.0:
-		return
 	var observer: Vector2 = characters[controlled_id].pos
+	if tracked_clue.x >= 0.0:
+		draw_line(observer, tracked_clue, Color("#e8c875", 0.72), 2.0)
+		draw_arc(tracked_clue, 24.0, 0.0, TAU, 32, Color("#f2d17c"), 3.0)
 	for clue in spiritual_clues:
-		if discovered_spiritual_clues.has(clue) or observer.distance_to(clue) > 420.0:
+		if discovered_spiritual_clues.has(clue):
 			continue
-		draw_circle(clue, 15.0, Color(0.25, 0.85, 0.78, 0.18))
-		draw_arc(clue, 18.0, 0.0, TAU, 32, Color(0.55, 1.0, 0.88, 0.95), 2.5)
-		draw_line(clue + Vector2(-8, 0), clue + Vector2(8, 0), Color(0.75, 1.0, 0.92), 2.0)
-		draw_line(clue + Vector2(0, -8), clue + Vector2(0, 8), Color(0.75, 1.0, 0.92), 2.0)
+		var distance: float = observer.distance_to(clue)
+		if spiritual_vision_time > 0.0 and distance <= 420.0:
+			draw_circle(clue, 15.0, Color(0.25, 0.85, 0.78, 0.18))
+			draw_arc(clue, 18.0, 0.0, TAU, 32, Color(0.55, 1.0, 0.88, 0.95), 2.5)
+			draw_line(clue + Vector2(-8, 0), clue + Vector2(8, 0), Color(0.75, 1.0, 0.92), 2.0)
+			draw_line(clue + Vector2(0, -8), clue + Vector2(0, 8), Color(0.75, 1.0, 0.92), 2.0)
+		elif distance <= 150.0:
+			# Vestígio físico discreto: qualquer humano atento pode examiná-lo de perto.
+			draw_circle(clue, 5.0, Color("#a99a78", 0.28))
+			draw_arc(clue, 9.0, 0.0, TAU, 20, Color("#b9a985", 0.45), 1.2)
 
 func _try_collect_spiritual_clue(p: Vector2) -> bool:
-	if spiritual_vision_time <= 0.0:
-		return false
 	for clue in spiritual_clues:
 		if not discovered_spiritual_clues.has(clue) and p.distance_to(clue) <= 28.0 and characters[controlled_id].pos.distance_to(clue) <= 90.0:
 			discovered_spiritual_clues.append(clue)
 			spiritual_fragments += 1
 			investigation_evidence += 1
-			moon_herb += 1
+			occult_notes_found += 1
 			tracked_clue = Vector2(-1, -1)
-			seer_acting = minf(100.0, seer_acting + 3.0)
-			_set_message("Rastro investigado: +1 fragmento espiritual, +1 evidência e +1 Erva-da-lua. Digestão +3%.")
+			if bool(characters[controlled_id].get("beyonder", false)) and str(characters[controlled_id].get("pathway", "")) == "Vidente":
+				seer_acting = minf(100.0, seer_acting + 8.0)
+				_set_message("Você investigou o vestígio como um Vidente: +1 fragmento, +1 evidência e Digestão +8%.")
+			else:
+				_set_message("Você encontrou um vestígio oculto: +1 fragmento e +1 evidência. Continue investigando para decifrar as anotações.")
+			if occult_notes_found >= 2 and not formula_discovered:
+				_set_message("As duas pistas formam parte de uma anotação sobre a poção do Vidente. Use Pesquisar para decifrá-la.")
 			return true
 	return false
 
@@ -1302,26 +1345,38 @@ func _deposit_cargo(actor: Dictionary) -> void:
 	queue_redraw()
 
 func _open_formula_notebook() -> void:
-	var formula_state := "DESCONHECIDA"
+	if notebook_panel == null:
+		return
+	var formula_state := "DESCONHECIDA — %d/2 vestígios examinados" % mini(occult_notes_found, 2)
 	if formula_discovered:
 		formula_state = "DESCOBERTA"
-	var lab_state := "bloqueado"
+	var lab_state := "projeto ainda bloqueado"
 	if lab_unlocked:
-		lab_state = "liberado para construção"
+		lab_state = "projeto liberado; construído nesta região: %s" % ("sim" if _has_lab_in_region(current_region) else "não")
 	var potion_state := "não preparada"
 	if potion_brewed:
-		potion_state = "pronta para consumo"
-	var recipe_text := "Fórmula ainda não decifrada. Reúna anotações e use Pesquisar."
+		potion_state = "pronta para consumo pelo personagem selecionado"
+	var recipe_text := "Investigue dois vestígios discretos no mundo. Aproxime-se e toque neles. Depois use Pesquisar para comparar as anotações.\n\nPesquisa: 4 madeiras + 2 pedras. Projeto do laboratório: 6 madeiras + 4 pedras."
 	if formula_discovered:
-		recipe_text = "Receita experimental: 2 Ervas-da-lua + 1 Água limpa + 1 Essência de criatura.\nErva-da-lua: Floresta de Tingen, tarefa Buscar alimentos (65% por coleta).\nÁgua limpa: mesma coleta na floresta (60% por coleta).\nEssência: derrotar criaturas; chance de 40% na floresta, 55% na vila e 70% nas cavernas.\nAs chances são regras atuais do jogo, não informações canônicas da obra."
-	var bestiary := "BESTIÁRIO\nFloresta: Lobo Corrompido, Parasita de Sombra, Espantalho Vivo.\nVila: Cadáver Errante, Saqueador Possuído, Sombra Faminta.\nCavernas: Rastejante Cristalino, Aranha de Névoa, Guardião das Cavernas.\nHá 9 variações planejadas no ciclo atual; uma criatura aparece por região. Após derrotá-la, outra variação surge depois de 2 dias no jogo.\nEssência: 40% / 55% / 70%, conforme a região.\n\n%s" % [recipe_text]
-	var note := "CADERNO DE FÓRMULAS\nVidente — Sequência 9: %s\nLaboratório: %s\nPoção: %s\n\n%s\n\n%s" % [formula_state, lab_state, potion_state, recipe_text, bestiary]
-	_set_message(note)
+		recipe_text = "RECEITA EXPERIMENTAL — 2 Ervas-da-lua + 1 Água limpa + 1 Essência de criatura.\nErva-da-lua: Floresta de Tingen, Buscar alimentos (65% por coleta).\nÁgua limpa: mesma coleta na floresta (60% por coleta).\nEssência: derrotar criaturas; chance de 40% na floresta, 55% na vila e 70% nas cavernas.\n\nConstrua o Laboratório nesta região. Depois use Pesquisar para preparar e novamente para consumir a poção com o personagem selecionado."
+	var bestiary := "BESTIÁRIO\nFloresta: Lobo Corrompido, Parasita de Sombra, Espantalho Vivo.\nVila: Cadáver Errante, Saqueador Possuído, Sombra Faminta.\nCavernas: Rastejante Cristalino, Aranha de Névoa, Guardião das Cavernas.\nUma criatura aparece por região. Após derrotá-la, outra variação surge depois de 2 dias no jogo.\nEssência: 40% / 55% / 70%, conforme a região."
+	var progression := "PROGRESSÃO DO VIDENTE — SEQUÊNCIA 9\nAtuação: investigue vestígios como Vidente e realize adivinhações. Digestão atual: %d%%.\nInstabilidade atual: %d%%. Adivinhações e golpes Beyonder podem aumentar a instabilidade.\nA próxima sequência ainda precisa ser descoberta; não há receita de avanço inventada ou liberada neste estágio." % [int(seer_acting), int(loss_of_control)]
+	notebook_body.text = "CADERNO DE INVESTIGAÇÃO\nFórmula: %s\nLaboratório: %s\nPoção: %s\n\n%s\n\n%s\n\n%s" % [formula_state, lab_state, potion_state, recipe_text, bestiary, progression]
+	notebook_panel.visible = true
+
+func _has_lab_in_region(region_id: int) -> bool:
+	for building in buildings:
+		if str(building.get("kind", "")) == "Laboratório" and int(building.get("region", 0)) == region_id:
+			return true
+	return false
 
 func _research() -> void:
 	if not formula_discovered:
+		if occult_notes_found < 2:
+			_set_message("Ainda faltam pistas. Encontre e examine pelo menos 2 vestígios ocultos no mundo antes de pesquisar.")
+			return
 		if wood < 4 or stone < 2:
-			_set_message("Precisa de 4 madeiras e 2 pedras para pesquisar as anotações.")
+			_set_message("Você encontrou as pistas. Precisa de 4 madeiras e 2 pedras para organizar as anotações.")
 			return
 		wood -= 4
 		stone -= 2
@@ -1336,6 +1391,9 @@ func _research() -> void:
 		lab_unlocked = true
 		_set_message("Projeto do laboratório desbloqueado! Selecione Construir e coloque-o em um terreno livre.")
 	elif not potion_brewed:
+		if not _has_lab_in_region(current_region):
+			_set_message("Construa o Laboratório nesta região antes de preparar a poção.")
+			return
 		if moon_herb < 2 or clean_water < 1 or creature_essence < 1:
 			_set_message("Faltam ingredientes. Receita: 2 Ervas-da-lua, 1 Água limpa e 1 Essência de criatura. Veja o Caderno.")
 			return
@@ -1345,18 +1403,22 @@ func _research() -> void:
 		potion_brewed = true
 		_set_message("Poção de Vidente preparada no laboratório! Pesquise novamente para consumi-la.")
 	else:
+		var ascended: Dictionary = characters[controlled_id]
+		if bool(ascended.get("beyonder", false)):
+			_set_message("Este personagem já é um Beyonder. A poção não pode ser desperdiçada.")
+			return
 		potion_brewed = false
-		characters[0].beyonder = true
-		characters[0].pathway = "Vidente"
-		characters[0].sequence = 9
-		characters[0].max_stamina = 150.0
-		characters[0].stamina = 150.0
+		ascended["beyonder"] = true
+		ascended["pathway"] = "Vidente"
+		ascended["sequence"] = 9
+		ascended["max_stamina"] = 150.0
+		ascended["stamina"] = 150.0
 		seer_acting = 0.0
 		loss_of_control = 0.0
 		equipped_beyonder_skills = ["Visão Espiritual", "Passo do Vidente", "Rastreamento Espiritual"]
 		_build_beyonder_panel()
 		_rebuild_skill_action_bar()
-		_set_message("Poção consumida! Vidente — Sequência 9. Abra Beyonder para escolher até 5 habilidades.")
+		_set_message("%s consumiu a poção! Vidente — Sequência 9. As habilidades e a digestão agora pertencem a este personagem." % str(ascended.name))
 	status_label.text = _status_text()
 
 func _unhandled_input(event: InputEvent) -> void:
