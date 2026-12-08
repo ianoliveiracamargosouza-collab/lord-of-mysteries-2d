@@ -48,7 +48,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	attack_timer = maxf(0.0, attack_timer - delta)
 	hit_flash = maxf(0.0, hit_flash - delta)
-	var player := get_tree().get_first_node_in_group("player")
+	var player = get_tree().get_first_node_in_group("player")
 	if player and player.get_health() > 0:
 		var offset: Vector2 = player.global_position - global_position
 		if offset.length() > 38.0:
