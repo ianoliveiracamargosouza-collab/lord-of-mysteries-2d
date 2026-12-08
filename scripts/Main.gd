@@ -168,13 +168,13 @@ func _create_ui() -> void:
 	zoom_in_button.pressed.connect(_zoom_in)
 	zoom_buttons.add_child(zoom_in_button)
 	var previous_region_button := Button.new()
-	previous_region_button.text = "‹"
+	previous_region_button.text = "‹ P"
 	previous_region_button.tooltip_text = "Personagem anterior"
 	previous_region_button.custom_minimum_size = Vector2(38, 40)
 	previous_region_button.pressed.connect(_cycle_character.bind(-1))
 	zoom_buttons.add_child(previous_region_button)
 	var next_region_button := Button.new()
-	next_region_button.text = "›"
+	next_region_button.text = "P ›"
 	next_region_button.tooltip_text = "Próximo personagem"
 	next_region_button.custom_minimum_size = Vector2(38, 40)
 	next_region_button.pressed.connect(_cycle_character.bind(1))
@@ -985,6 +985,7 @@ func _update_creature_respawns() -> void:
 				creature_max_hp = region_creature_hp[region_id]
 				creature_hp = creature_max_hp
 				creature_name = _creature_variant_name(region_id, region_creature_variant[region_id])
+				creature_attack_damage = 7 + region_id * 2 + region_creature_variant[region_id]
 				creature_pos = Vector2(WORLD_W * 0.68, WORLD_H * 0.52)
 			_set_message("Uma nova presença sobrenatural surgiu em %s: %s." % [region_names[region_id], _creature_variant_name(region_id, region_creature_variant[region_id])])
 
@@ -1199,7 +1200,7 @@ func _yield_resource(kind: String, target: Vector2 = Vector2.ZERO, actor: Dictio
 		"comida":
 			yields = {"comida":2 if yield_region != 2 else 1, "erva":(1 if randf() < 0.65 else 0) if yield_region == 0 else 0, "agua":(1 if randf() < 0.60 else 0) if yield_region == 0 else 0}
 		"sucata":
-			yields = {"sucata":2}
+			yields = {"sucata":3}
 		"cristal":
 			yields = {"cristal":2, "erva":1}
 	if actor.is_empty():
