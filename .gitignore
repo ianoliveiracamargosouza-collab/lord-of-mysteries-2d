@@ -1,6 +1,4 @@
 .godot/
 .import/
-.export/
 build/
 *.tmp
-*.bak

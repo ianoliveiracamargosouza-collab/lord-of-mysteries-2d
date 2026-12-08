@@ -1,23 +1,25 @@
-# Lord of Mysteries 2D
-RPG de ação 2D em pixel art para PC e Android, inspirado no universo de Lord of Mysteries.
+# Lord of Mysteries: The First Shelter
 
-## Sistemas implementados
-- Combate direcional, inimigos perseguidores, elite, EXP, níveis e poções de cura.
-- Inventário com moedas e ingredientes.
-- Salvamento automático em eventos importantes, manual (F5) e carregamento (F9).
-- Distrito seguro de Tingen, NPC Aurora, diálogo e missão inicial.
-- Estrutura de caminhos Beyonder (Tolo, Sol e Porta), com início pelo Tolo — Sequência 9, Vidente.
-- Atuação/digestão separada da experiência comum e preparação experimental de poção.
-- Desbloqueio de Visão Espiritual pela missão inicial.
+Novo projeto Godot 4.4: simulador de colônia e RPG de ação em fantasia sombria, com inspiração em sistemas de progressão e mistério de Lord of the Mysteries.
+
+## Primeira versão jogável
+- Mapa local em visão superior, dividido em tiles.
+- Clareira inicial na floresta, rio, árvores e pedras.
+- Três sobreviventes iniciais.
+- Seleção e controle direto do protagonista.
+- Analógico virtual para toque e movimento WASD no PC.
+- Recursos básicos: madeira, comida e pedra.
+- Construção inicial de casas, plantações e laboratório.
+- Ciclo de dias e consumo de comida.
+- Primeira pista de pesquisa sobre a poção de Vidente.
 
 ## Controles
-- PC: WASD/setas mover; Espaço/Enter atacar; Q poção; E interagir; I inventário; F5 salvar; F9 carregar.
-- Android: controles direcionais, ataque, poção e botão FALAR.
+- PC: WASD ou setas para mover quando estiver controlando; Espaço alterna controle; B seleciona construção; E coleta.
+- Android: analógico virtual e botões na interface.
+- Toque/clique em um personagem para selecioná-lo.
+- Selecione Construir e toque em um espaço livre para posicionar a construção.
 
-## Salvamento
-O progresso é gravado no armazenamento local (user://lord_of_mysteries_save.json). O salvamento automático ocorre após derrotar inimigos e interagir com a NPC. F5 salva manualmente e F9 carrega.
+## Gerar APK
+O workflow fica em **Actions → Build Godot game → Run workflow**. Ele é manual e não roda a cada commit.
 
-## Executar e gerar APK
-Abra project.godot no Godot 4.4.1 ou superior. O workflow Android não roda automaticamente a cada commit: use Actions → Build Godot game → Run workflow quando quiser gerar um APK.
-
-Consulte docs/ROADMAP.md para a ordem completa das próximas expansões.
+Esta é a primeira fatia jogável. Próximas etapas: tarefas autônomas reais, inventário, construção por grade com validação, pesquisa de fórmulas, alquimia, sequências, combate, eventos e mapa-múndi com regiões separadas.

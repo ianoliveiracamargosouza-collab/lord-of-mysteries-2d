@@ -1,144 +1,321 @@
 extends Node2D
-const PlayerScript = preload("res://scripts/Player.gd")
-const EnemyScript = preload("res://scripts/Enemy.gd")
 
-var player
-var message := "A névoa esconde algo..."
-var message_time := 5.0
-var hud: Label
-var inventory_label: Label
-var inventory_open := false
-var inventory_key_was_down := false
-var spawn_timer := 0.0
-var enemies_defeated := 0
+const TILE := 32
+const MAP_W := 44
+const MAP_H := 30
+const WORLD_W := MAP_W * TILE
+const WORLD_H := MAP_H * TILE
+
+var camera_pos := Vector2(704, 480)
+var zoom_level := 1.0
+var wood := 18
+var food := 12
+var stone := 5
+var day := 1
+var hour := 8.0
+var build_mode := ""
+var controlled_id := 0
+var control_mode := false
+var move_vector := Vector2.ZERO
+var joystick_touch := -1
+var joystick_origin := Vector2(112, 438)
+var joystick_value := Vector2.ZERO
+var message := "Encontre recursos e transforme o abrigo em uma base."
+var message_time := 6.0
+var characters: Array[Dictionary] = []
+var buildings: Array[Dictionary] = []
+var trees: Array[Vector2] = []
+var rocks: Array[Vector2] = []
+var ui: CanvasLayer
+var status_label: Label
+var mode_button: Button
+var joystick_area: Control
 
 func _ready() -> void:
-	InputMap.add_action("potion")
-	var potion_key := InputEventKey.new()
-	potion_key.physical_keycode = KEY_Q
-	InputMap.action_add_event("potion", potion_key)
-	_build_world()
-	player = CharacterBody2D.new()
-	player.set_script(PlayerScript)
-	player.position = Vector2(180, 390)
-	player.add_to_group("player")
-	player.stats_changed.connect(_update_hud)
-	add_child(player)
-	_spawn_enemy(Vector2(600, 350), "crawler")
-	_spawn_enemy(Vector2(760, 270), "shade")
-	_spawn_enemy(Vector2(820, 420), "wraith")
-	_spawn_enemy(Vector2(1120, 360), "elite")
-	_build_hud()
-	_update_hud()
+	_generate_world()
+	_create_ui()
+	queue_redraw()
 
-func _draw() -> void:
-	draw_rect(Rect2(0, 0, 2200, 540), Color(0.055, 0.075, 0.12))
-	for i in range(90):
-		var x := float((i * 137) % 2200)
-		var y := float((i * 71) % 330)
-		draw_rect(Rect2(x, y, 2, 2), Color(0.72, 0.77, 0.86, 0.55))
-	draw_rect(Rect2(0, 430, 2200, 110), Color(0.12, 0.16, 0.18))
-	draw_rect(Rect2(0, 430, 2200, 8), Color(0.28, 0.34, 0.29))
-	for i in range(55):
-		var x := float(i * 43)
-		draw_rect(Rect2(x, 445 + (i % 3) * 8, 24, 3), Color(0.19, 0.24, 0.22))
+func _generate_world() -> void:
+	trees.clear()
+	rocks.clear()
+	for y in range(3, MAP_H - 3):
+		for x in range(3, MAP_W - 3):
+			if (x * 17 + y * 31) % 13 == 0 and not (x > 16 and x < 28 and y > 10 and y < 21):
+				trees.append(Vector2(x * TILE + 16, y * TILE + 16))
+			if (x * 23 + y * 11) % 47 == 0:
+				rocks.append(Vector2(x * TILE + 16, y * TILE + 16))
+	characters = [
+		{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "job":"Explorador", "selected":true},
+		{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "job":"Coletora", "selected":false},
+		{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "job":"Construtor", "selected":false}
+	]
+	buildings = [
+		{"kind":"Abrigo", "pos":Vector2(704, 544), "size":Vector2(96,64), "color":Color(0.35,0.27,0.22)}
+	]
 
-func _build_world() -> void:
-	var ground := StaticBody2D.new()
-	var shape := RectangleShape2D.new()
-	shape.size = Vector2(2400, 180)
-	var collision := CollisionShape2D.new()
-	collision.shape = shape
-	collision.position = Vector2(1100, 500)
-	ground.add_child(collision)
-	add_child(ground)
+func _create_ui() -> void:
+	ui = CanvasLayer.new()
+	add_child(ui)
+	var top := PanelContainer.new()
+	top.position = Vector2(12, 10)
+	top.custom_minimum_size = Vector2(330, 54)
+	ui.add_child(top)
+	status_label = Label.new()
+	status_label.text = _status_text()
+	status_label.add_theme_font_size_override("font_size", 16)
+	top.add_child(status_label)
 
-func _spawn_enemy(pos: Vector2, kind: String = "shade") -> void:
-	var enemy = CharacterBody2D.new()
-	enemy.set_script(EnemyScript)
-	enemy.setup(kind)
-	enemy.position = pos
-	enemy.add_to_group("enemies")
-	enemy.died.connect(_on_enemy_died)
-	add_child(enemy)
+	var info := Label.new()
+	info.text = "PRIMEIRO ABRIGO  •  FLORESTA DE TINGEN"
+	info.position = Vector2(360, 18)
+	info.add_theme_font_size_override("font_size", 16)
+	info.add_theme_color_override("font_color", Color(0.91,0.84,0.68))
+	ui.add_child(info)
 
-func _build_hud() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	hud = Label.new()
-	hud.position = Vector2(18, 12)
-	hud.add_theme_font_size_override("font_size", 17)
-	hud.add_theme_color_override("font_color", Color(0.94, 0.9, 0.76))
-	layer.add_child(hud)
-	inventory_label = Label.new()
-	inventory_label.position = Vector2(18, 105)
-	inventory_label.add_theme_font_size_override("font_size", 16)
-	inventory_label.add_theme_color_override("font_color", Color(0.8, 0.88, 0.92))
-	inventory_label.visible = false
-	layer.add_child(inventory_label)
-	var help := Label.new()
-	help.position = Vector2(18, 500)
-	help.add_theme_font_size_override("font_size", 14)
-	help.text = "PC: WASD/setas mover | Espaço atacar | Q poção | I inventário"
-	layer.add_child(help)
-	_add_touch_button(layer, "↑", "ui_up", Vector2(112, 350))
-	_add_touch_button(layer, "↓", "ui_down", Vector2(112, 444))
-	_add_touch_button(layer, "←", "ui_left", Vector2(58, 397))
-	_add_touch_button(layer, "→", "ui_right", Vector2(166, 397))
-	_add_touch_button(layer, "ATACAR", "ui_accept", Vector2(790, 400), Vector2(130, 76))
-	_add_touch_button(layer, "POÇÃO", "potion", Vector2(790, 315), Vector2(110, 62))
+	var bottom := PanelContainer.new()
+	bottom.anchor_left = 0.5
+	bottom.anchor_right = 0.5
+	bottom.anchor_top = 1.0
+	bottom.anchor_bottom = 1.0
+	bottom.offset_left = -220
+	bottom.offset_right = 220
+	bottom.offset_top = -62
+	bottom.offset_bottom = -8
+	ui.add_child(bottom)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 7)
+	bottom.add_child(actions)
+	_add_button(actions, "Controlar", _toggle_control)
+	_add_button(actions, "Construir", _cycle_build)
+	_add_button(actions, "Coletar", _gather)
+	_add_button(actions, "Pesquisar", _research)
 
-func _add_touch_button(layer: CanvasLayer, caption: String, action: String, pos: Vector2, button_size: Vector2 = Vector2(66, 66)) -> void:
-	var button := Button.new()
-	button.text = caption
-	button.position = pos
-	button.custom_minimum_size = button_size
-	button.size = button_size
-	button.add_theme_font_size_override("font_size", 18)
-	button.modulate = Color(1, 1, 1, 0.8)
-	button.visible = OS.has_feature("mobile")
-	button.button_down.connect(func(): Input.action_press(action))
-	button.button_up.connect(func(): Input.action_release(action))
-	layer.add_child(button)
+	var hint := Label.new()
+	hint.text = "Toque em um personagem para selecioná-lo • WASD/analógico para mover"
+	hint.anchor_left = 0.5
+	hint.anchor_right = 0.5
+	hint.anchor_top = 1.0
+	hint.anchor_bottom = 1.0
+	hint.offset_left = -300
+	hint.offset_right = 300
+	hint.offset_top = -92
+	hint.offset_bottom = -70
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_font_size_override("font_size", 12)
+	hint.add_theme_color_override("font_color", Color(0.9,0.87,0.78))
+	ui.add_child(hint)
+
+	var msg := Label.new()
+	msg.name = "Message"
+	msg.position = Vector2(350, 52)
+	msg.add_theme_font_size_override("font_size", 14)
+	msg.add_theme_color_override("font_color", Color(1.0,0.84,0.55))
+	ui.add_child(msg)
+
+	joystick_area = Control.new()
+	joystick_area.position = Vector2(24, 330)
+	joystick_area.size = Vector2(180, 180)
+	joystick_area.mouse_filter = Control.MOUSE_FILTER_STOP
+	joystick_area.draw.connect(_draw_joystick.bind(joystick_area))
+	joystick_area.gui_input.connect(_on_joystick_input)
+	ui.add_child(joystick_area)
+
+func _add_button(parent: HBoxContainer, title: String, callback: Callable) -> void:
+	var b := Button.new()
+	b.text = title
+	b.custom_minimum_size = Vector2(98, 42)
+	b.pressed.connect(callback)
+	parent.add_child(b)
+
+func _status_text() -> String:
+	return "Dia %d  •  %02d:00\nMadeira %d   Comida %d   Pedra %d" % [day, int(hour), wood, food, stone]
 
 func _process(delta: float) -> void:
-	message_time = maxf(0.0, message_time - delta)
-	var inventory_down := Input.is_key_pressed(KEY_I)
-	if inventory_down and not inventory_key_was_down:
-		inventory_open = not inventory_open
-		inventory_label.visible = inventory_open
-	inventory_key_was_down = inventory_down
-	spawn_timer += delta
-	if spawn_timer >= 18.0 and get_tree().get_nodes_in_group("enemies").size() < 3 and is_instance_valid(player) and player.get_health() > 0:
-		spawn_timer = 0.0
-		var spawn_pos: Vector2 = player.global_position + Vector2(520, 0)
-		_spawn_enemy(spawn_pos, "crawler" if enemies_defeated % 3 != 0 else "wraith")
-	_update_hud()
-	spawn_timer += delta
-	if spawn_timer >= 18.0 and get_tree().get_nodes_in_group("enemies").size() < 3 and is_instance_valid(player) and player.get_health() > 0:
-		spawn_timer = 0.0
-		_spawn_enemy(player.global_position + Vector2(500, 0), "shade" if enemies_defeated % 2 == 0 else "wraith")
-	if is_instance_valid(player) and player.get_health() <= 0 and message != "Você foi derrotado. Feche e abra o jogo para recomeçar.":
-		message = "Você foi derrotado. Feche e abra o jogo para recomeçar."
-		message_time = 999.0
-
-func _update_hud() -> void:
-	if not is_instance_valid(hud) or not is_instance_valid(player):
-		return
-	hud.text = "SEQUÊNCIA 9 — VIDENTE | Nível %d | EXP %d/%d | Vida %d/%d | Poções %d" % [player.level, player.xp, player.xp_to_next, player.health, player.max_health, player.potion_count]
-	if message_time > 0.0:
-		hud.text += "\n" + message
-	if is_instance_valid(inventory_label):
-		var items: Dictionary = player.inventory
-		inventory_label.text = "INVENTÁRIO\nMoedas: %d\nPétalas Sombrias: %d\nFragmentos Espirituais: %d\n\nPoções: %d" % [items.get("Moeda", 0), items.get("Pétala Sombria", 0), items.get("Fragmento Espiritual", 0), player.potion_count]
-
-func _on_enemy_died(_enemy: Node2D, loot: Dictionary) -> void:
-	enemies_defeated += 1
-	var leveled: bool = player.add_xp(int(loot.get("xp", 1)))
-	player.add_item(str(loot.get("item", "Moeda")), int(loot.get("amount", 1)))
-	if leveled:
-		message = "Você subiu de nível! Vida máxima e dano aumentaram."
+	hour += delta * 0.18
+	if hour >= 24.0:
+		hour -= 24.0
+		day += 1
+		food = max(0, food - characters.size() * 2)
+		if food == 0:
+			_set_message("A comida acabou! Seus sobreviventes estão passando fome.")
+		else:
+			_set_message("Um novo dia começou. A colônia consumiu alimentos.")
+	if control_mode and controlled_id == 0:
+		var direction := move_vector
+		if direction == Vector2.ZERO:
+			direction = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+		characters[0].pos += direction.normalized() * 155.0 * delta
+		characters[0].pos.x = clamp(characters[0].pos.x, 32.0, WORLD_W - 32.0)
+		characters[0].pos.y = clamp(characters[0].pos.y, 32.0, WORLD_H - 32.0)
 	else:
-		message = "Criatura derrotada! +%d EXP e %d %s." % [loot.get("xp", 1), loot.get("amount", 1), loot.get("item", "item")]
-	message_time = 3.5
-	_update_hud()
+		_auto_work(delta)
+	message_time = max(0.0, message_time - delta)
+	status_label.text = _status_text()
+	var message_label = ui.get_node_or_null("Message")
+	if message_label:
+		message_label.text = message if message_time > 0 else ""
+	queue_redraw()
+
+func _auto_work(delta: float) -> void:
+	for i in range(1, characters.size()):
+		var target := Vector2(680 + i * 34, 610)
+		var p: Vector2 = characters[i].pos
+		if p.distance_to(target) > 18:
+			characters[i].pos = p.move_toward(target, 22.0 * delta)
+
+func _draw() -> void:
+	_draw_world()
+	_draw_trees()
+	_draw_buildings()
+	_draw_characters()
+
+func _draw_world() -> void:
+	draw_rect(Rect2(0,0,WORLD_W,WORLD_H), Color(0.16,0.22,0.17))
+	for y in range(MAP_H):
+		for x in range(MAP_W):
+			var p := Vector2(x*TILE,y*TILE)
+			var n := (x*7+y*13)%5
+			var c := [Color(0.20,0.29,0.20),Color(0.22,0.31,0.22),Color(0.18,0.27,0.19),Color(0.24,0.30,0.21),Color(0.19,0.28,0.20)][n]
+			draw_rect(Rect2(p,Vector2(TILE-1,TILE-1)),c)
+	for x in range(0, MAP_W):
+		var river_y := 6 + int(sin(float(x)*0.22)*2.0)
+		draw_rect(Rect2(x*TILE,river_y*TILE,TILE,TILE*2),Color(0.12,0.25,0.34))
+	# clearing around the first shelter
+	draw_rect(Rect2(560,390,320,300),Color(0.30,0.31,0.23,0.45))
+	draw_rect(Rect2(0,0,WORLD_W,WORLD_H),Color(0.03,0.04,0.05,0.12),false,5.0)
+
+func _draw_trees() -> void:
+	for p in trees:
+		draw_rect(Rect2(p+Vector2(-5,2),Vector2(10,14)),Color(0.25,0.17,0.12))
+		draw_circle(p+Vector2(0,-5),13,Color(0.10,0.22,0.13))
+		draw_circle(p+Vector2(-6,-8),8,Color(0.14,0.28,0.16))
+	for p in rocks:
+		draw_circle(p,9,Color(0.38,0.39,0.35))
+		draw_circle(p+Vector2(-3,-3),4,Color(0.52,0.52,0.46))
+
+func _draw_buildings() -> void:
+	for b in buildings:
+		var r := Rect2(b.pos - b.size/2.0,b.size)
+		draw_rect(r,b.color)
+		draw_rect(r,Color(0.12,0.10,0.09),false,3)
+		draw_rect(Rect2(r.position+Vector2(8,8),Vector2(r.size.x-16,8)),Color(0.48,0.34,0.23))
+		draw_rect(Rect2(r.position+r.size/2.0-Vector2(8,2),Vector2(16,18)),Color(0.12,0.10,0.09))
+		draw_string(ThemeDB.fallback_font,r.position+Vector2(5,-5),str(b.kind),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.96,0.88,0.70))
+
+func _draw_characters() -> void:
+	for c in characters:
+		var p: Vector2 = c.pos
+		draw_circle(p+Vector2(0,5),9,Color(0.05,0.06,0.05,0.55))
+		draw_rect(Rect2(p+Vector2(-6,-7),Vector2(12,17)),c.color)
+		draw_circle(p+Vector2(0,-10),6,Color(0.77,0.62,0.48))
+		if c.id == controlled_id:
+			draw_arc(p,17,0,TAU,32,Color(1.0,0.83,0.36),2.5)
+		draw_string(ThemeDB.fallback_font,p+Vector2(-23,-23),str(c.name),HORIZONTAL_ALIGNMENT_CENTER,48,11,Color(1,1,1))
+
+func _toggle_control() -> void:
+	control_mode = not control_mode
+	if control_mode:
+		controlled_id = 0
+		_set_message("Você está controlando o protagonista. Use o analógico ou WASD.")
+	else:
+		move_vector = Vector2.ZERO
+		_set_message("Controle automático ativado. O protagonista voltou à rotina.")
+	queue_redraw()
+
+func _cycle_build() -> void:
+	var options := ["Casa","Plantação","Laboratório"]
+	var idx := options.find(build_mode)
+	build_mode = options[(idx+1)%options.size()]
+	_set_message("Construção selecionada: %s. Toque no terreno livre para posicionar." % build_mode)
+
+func _gather() -> void:
+	wood += 5
+	food += 3
+	stone += 2
+	_set_message("Seus sobreviventes trouxeram madeira, comida e pedra.")
+	status_label.text = _status_text()
+
+func _research() -> void:
+	if wood >= 4 and stone >= 2:
+		wood -= 4
+		stone -= 2
+		_set_message("Pesquisa iniciada: anotações sobre a misteriosa poção de Vidente.")
+	else:
+		_set_message("Você precisa de 4 madeiras e 2 pedras para preparar a mesa de pesquisa.")
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_SPACE:
+			_toggle_control()
+		elif event.keycode == KEY_B:
+			_cycle_build()
+		elif event.keycode == KEY_E:
+			_gather()
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var world_pos := (event.position - get_viewport_rect().size/2.0) / zoom_level + camera_pos
+		_handle_world_click(world_pos)
+
+func _handle_world_click(p: Vector2) -> void:
+	for i in range(characters.size()):
+		if characters[i].pos.distance_to(p) < 22:
+			controlled_id = i
+			for j in range(characters.size()):
+				characters[j].selected = (j == i)
+			_set_message("%s selecionado — função: %s." % [characters[i].name, characters[i].job])
+			if control_mode:
+				_set_message("Agora você controla %s." % characters[i].name)
+			return
+	if build_mode != "":
+		var cost := {"Casa":[8,0,0],"Plantação":[3,0,0],"Laboratório":[10,4,0]}[build_mode]
+		if wood >= cost[0] and stone >= cost[1]:
+			wood -= cost[0]
+			stone -= cost[1]
+			var size := Vector2(64,64) if build_mode == "Casa" else Vector2(80,48)
+			var color := Color(0.34,0.26,0.21) if build_mode == "Casa" else (Color(0.24,0.35,0.18) if build_mode == "Plantação" else Color(0.25,0.23,0.37))
+			buildings.append({"kind":build_mode,"pos":Vector2(round(p.x/TILE)*TILE+16,round(p.y/TILE)*TILE+16),"size":size,"color":color})
+			_set_message("%s construída!" % build_mode)
+			build_mode = ""
+		else:
+			_set_message("Recursos insuficientes para construir %s." % build_mode)
+	queue_redraw()
+
+func _draw_joystick(area: Control) -> void:
+	var center := Vector2(90,90)
+	area.draw_circle(center,62,Color(0.05,0.07,0.08,0.55))
+	area.draw_arc(center,62,0,TAU,48,Color(0.82,0.78,0.67,0.65),3)
+	area.draw_circle(center+joystick_value*38,24,Color(0.78,0.72,0.59,0.75))
+
+func _on_joystick_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			joystick_touch = event.index
+			_update_joystick(event.position)
+		elif event.index == joystick_touch:
+			joystick_touch = -1
+			joystick_value = Vector2.ZERO
+			move_vector = Vector2.ZERO
+	elif event is InputEventScreenDrag and event.index == joystick_touch:
+		_update_joystick(event.position)
+	elif event is InputEventMouseButton:
+		if event.pressed:
+			joystick_touch = 0
+			_update_joystick(event.position)
+		else:
+			joystick_touch = -1
+			joystick_value = Vector2.ZERO
+			move_vector = Vector2.ZERO
+	elif event is InputEventMouseMotion and joystick_touch == 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_update_joystick(event.position)
+
+func _update_joystick(p: Vector2) -> void:
+	joystick_value = ((p-Vector2(90,90))/58.0).limit_length(1.0)
+	move_vector = joystick_value
+	joystick_area.queue_redraw()
+
+func _set_message(value: String) -> void:
+	message = value
+	message_time = 5.0
+	var label = ui.get_node_or_null("Message") if ui else null
+	if label:
+		label.text = value
