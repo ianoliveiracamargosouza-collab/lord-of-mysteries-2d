@@ -388,6 +388,7 @@ func _process(delta: float) -> void:
 			_change_region(1)
 		elif actor.pos.x <= 42.0 and absf(actor.pos.y - WORLD_H * 0.5) <= 86.0 and current_region > 0:
 			_change_region(-1)
+	_reveal_fog()
 	_auto_work(delta)
 	message_time = max(0.0, message_time - delta)
 	status_label.text = _status_text()
