@@ -26,6 +26,11 @@ var characters: Array[Dictionary] = []
 var buildings: Array[Dictionary] = []
 var trees: Array[Vector2] = []
 var rocks: Array[Vector2] = []
+var bushes: Array[Vector2] = []
+var collection_panel: PanelContainer
+var formula_discovered := false
+var lab_unlocked := false
+var potion_brewed := false
 var ui: CanvasLayer
 var status_label: Label
 var mode_button: Button
@@ -39,16 +44,19 @@ func _ready() -> void:
 func _generate_world() -> void:
 	trees.clear()
 	rocks.clear()
+	bushes.clear()
 	for y in range(3, MAP_H - 3):
 		for x in range(3, MAP_W - 3):
 			if (x * 17 + y * 31) % 13 == 0 and not (x > 16 and x < 28 and y > 10 and y < 21):
 				trees.append(Vector2(x * TILE + 16, y * TILE + 16))
 			if (x * 23 + y * 11) % 47 == 0:
 				rocks.append(Vector2(x * TILE + 16, y * TILE + 16))
+			if (x * 19 + y * 7) % 37 == 0:
+				bushes.append(Vector2(x * TILE + 16, y * TILE + 16))
 	characters = [
-		{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "job":"Explorador", "selected":true},
-		{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "job":"Coletora", "selected":false},
-		{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "job":"Construtor", "selected":false}
+		{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "job":"Explorador", "selected":true, "task":""},
+		{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "job":"Coletora", "selected":false, "task":""},
+		{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "job":"Construtor", "selected":false, "task":""}
 	]
 	buildings = [
 		{"kind":"Abrigo", "pos":Vector2(704, 544), "size":Vector2(96,64), "color":Color(0.35,0.27,0.22)}
@@ -91,6 +99,19 @@ func _create_ui() -> void:
 	_add_button(actions, "Coletar", _gather)
 	_add_button(actions, "Pesquisar", _research)
 
+	collection_panel = PanelContainer.new()
+	collection_panel.position = Vector2(18, 82)
+	collection_panel.visible = false
+	ui.add_child(collection_panel)
+	var collect_list := VBoxContainer.new()
+	collection_panel.add_child(collect_list)
+	var collect_title := Label.new()
+	collect_title.text = "Coletar com personagem selecionado"
+	collect_list.add_child(collect_title)
+	_add_button(collect_list, "Cortar madeira", func(): _assign_collection("madeira"))
+	_add_button(collect_list, "Quebrar pedra", func(): _assign_collection("pedra"))
+	_add_button(collect_list, "Buscar alimentos", func(): _assign_collection("comida"))
+
 	var hint := Label.new()
 	hint.text = "Toque em um personagem para selecioná-lo • WASD/analógico para mover"
 	hint.anchor_left = 0.5
@@ -121,7 +142,7 @@ func _create_ui() -> void:
 	joystick_area.gui_input.connect(_on_joystick_input)
 	ui.add_child(joystick_area)
 
-func _add_button(parent: HBoxContainer, title: String, callback: Callable) -> void:
+func _add_button(parent: Control, title: String, callback: Callable) -> void:
 	var b := Button.new()
 	b.text = title
 	b.custom_minimum_size = Vector2(98, 42)
@@ -164,12 +185,22 @@ func _auto_work(delta: float) -> void:
 	for i in range(characters.size()):
 		if control_mode and i == controlled_id:
 			continue
-		if i == 0 and not control_mode:
+		var task: String = str(characters[i].get("task", ""))
+		if task == "":
 			continue
-		var target := Vector2(680 + i * 34, 610)
+		var nodes: Array[Vector2] = _nodes_for(task)
+		if nodes.is_empty():
+			characters[i]["task"] = ""
+			continue
+		var target: Vector2 = nodes[0]
+		for node in nodes:
+			if characters[i].pos.distance_to(node) < characters[i].pos.distance_to(target):
+				target = node
 		var p: Vector2 = characters[i].pos
-		if p.distance_to(target) > 18:
-			characters[i].pos = p.move_toward(target, 22.0 * delta)
+		if p.distance_to(target) > 20.0:
+			characters[i].pos = p.move_toward(target, 75.0 * delta)
+		else:
+			_complete_collection(i, task, target)
 
 func _draw() -> void:
 	draw_set_transform(get_viewport_rect().size / 2.0 - camera_pos, 0.0, Vector2.ONE)
@@ -202,6 +233,9 @@ func _draw_trees() -> void:
 	for p in rocks:
 		draw_circle(p,9,Color(0.38,0.39,0.35))
 		draw_circle(p+Vector2(-3,-3),4,Color(0.52,0.52,0.46))
+	for p in bushes:
+		draw_circle(p,10,Color(0.25,0.34,0.15))
+		draw_circle(p+Vector2(-4,-3),5,Color(0.42,0.48,0.20))
 
 func _draw_buildings() -> void:
 	for b in buildings:
@@ -233,25 +267,77 @@ func _toggle_control() -> void:
 	queue_redraw()
 
 func _cycle_build() -> void:
-	var options := ["Casa","Plantação","Laboratório"]
+	var options := ["Casa","Plantação"]
 	var idx := options.find(build_mode)
 	build_mode = options[(idx+1)%options.size()]
 	_set_message("Construção selecionada: %s. Toque no terreno livre para posicionar." % build_mode)
 
 func _gather() -> void:
-	wood += 5
-	food += 3
-	stone += 2
-	_set_message("Seus sobreviventes trouxeram madeira, comida e pedra.")
-	status_label.text = _status_text()
+	collection_panel.visible = not collection_panel.visible
+	_set_message("Escolha o recurso para %s coletar." % characters[controlled_id].name)
+
+func _nodes_for(kind: String) -> Array[Vector2]:
+	if kind == "madeira":
+		return trees
+	if kind == "pedra":
+		return rocks
+	return bushes
+
+func _assign_collection(kind: String) -> void:
+	if controlled_id == 2 and kind == "comida":
+		_set_message("Jonas é construtor; atribua a ele madeira ou pedra.")
+		return
+	if _nodes_for(kind).is_empty():
+		_set_message("Não há recursos desse tipo no mapa.")
+		return
+	characters[controlled_id]["task"] = kind
+	collection_panel.visible = false
+	_set_message("%s vai coletar %s." % [characters[controlled_id].name, kind])
+
+func _complete_collection(character_index: int, kind: String, target: Vector2) -> void:
+	var nodes: Array[Vector2] = _nodes_for(kind)
+	var index := nodes.find(target)
+	if index >= 0:
+		nodes.remove_at(index)
+		if kind == "madeira":
+			wood += 3
+		elif kind == "pedra":
+			stone += 2
+		else:
+			food += 3
+	characters[character_index]["task"] = ""
+	_set_message("%s coletou recursos." % characters[character_index].name)
 
 func _research() -> void:
-	if wood >= 4 and stone >= 2:
+	if not formula_discovered:
+		if wood < 4 or stone < 2:
+			_set_message("Precisa de 4 madeiras e 2 pedras para pesquisar as anotações.")
+			return
 		wood -= 4
 		stone -= 2
-		_set_message("Pesquisa iniciada: anotações sobre a misteriosa poção de Vidente.")
+		formula_discovered = true
+		_set_message("Fórmula descoberta: Vidente — Sequência 9. Ingredientes: erva-da-lua, água limpa e fragmento de criatura.")
+	elif not lab_unlocked:
+		if wood < 6 or stone < 4:
+			_set_message("Fórmula descoberta! Junte 6 madeiras e 4 pedras para desbloquear o laboratório.")
+			return
+		wood -= 6
+		stone -= 4
+		lab_unlocked = true
+		buildings.append({"kind":"Laboratório alquímico","pos":Vector2(820,560),"size":Vector2(80,64),"color":Color(0.25,0.23,0.37)})
+		_set_message("Laboratório alquímico desbloqueado e construído na base.")
+	elif not potion_brewed:
+		if food < 3 or stone < 2:
+			_set_message("No laboratório: faltam 3 alimentos e 2 pedras como reagentes iniciais.")
+			return
+		food -= 3
+		stone -= 2
+		potion_brewed = true
+		_set_message("Poção de Vidente preparada! Pesquise novamente para consumi-la.")
 	else:
-		_set_message("Você precisa de 4 madeiras e 2 pedras para preparar a mesa de pesquisa.")
+		potion_brewed = false
+		_set_message("Poção consumida! Protagonista alcançou Vidente — Sequência 9.")
+	status_label.text = _status_text()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
