@@ -70,7 +70,7 @@ func _build_hud() -> void:
 	_add_touch_button(layer, "ATACAR", "ui_accept", Vector2(790, 400), Vector2(130, 76))
 	_update_hud()
 
-func _add_touch_button(layer: CanvasLayer, caption: String, action: String, pos: Vector2, button_size := Vector2(66, 66)) -> void:
+func _add_touch_button(layer: CanvasLayer, caption: String, action: String, pos: Vector2, button_size: Vector2 = Vector2(66, 66)) -> void:
 	var button := Button.new()
 	button.text = caption
 	button.position = pos
