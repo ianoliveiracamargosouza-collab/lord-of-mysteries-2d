@@ -1,37 +1,47 @@
-# Roadmap — sistemas planejados
-Esta lista registra o escopo. Atualizações devem acrescentar sistemas sem apagar os já implementados.
+# Roadmap — Lord of Mysteries 2D
 
-## Fundamentos
-- [x] Movimento e combate corpo a corpo direcional
-- [x] Inimigos perseguidores com arquétipos diferentes
-- [x] Inimigo elite com mais vida e recompensa
-- [x] Vida, experiência, níveis e crescimento de atributos
-- [x] Poções de cura consumíveis
-- [x] Drops de moedas e ingredientes
-- [x] Inventário básico e HUD de combate
-- [x] Controles touch para movimento, ataque e poção
-- [ ] Salvamento e carregamento
+As atualizações devem preservar os sistemas existentes. A ordem abaixo é a ordem oficial de implementação.
 
-## Progressão Beyonder
-- [ ] Caminhos modulares: Tolo, Sol e Porta
-- [ ] Caminho do Tolo completo: Sequência 9 até 0
-- [ ] Poções de sequência, fórmulas e ingredientes específicos
-- [ ] Digestão por atuação e avanço de sequência com requisitos
-- [ ] Habilidades persistentes, melhoria por uso e evolução
-- [ ] Caminhos adicionais e combinações raríssimas
+## 1. Fundação e persistência
+- [x] Salvamento automático após eventos importantes
+- [x] Salvamento manual (F5) e carregamento (F9)
+- [x] Persistência de atributos, inventário, posição e progresso da missão
+- [ ] Múltiplos slots e backup de segurança
 
-## Mundo e conteúdo
-- [ ] Cidade inicial, NPCs e missões
+## 2. Cidade inicial
+- [x] Distrito seguro de Tingen
+- [x] NPC bibliotecária com diálogo e interação por E/toque
+- [x] Primeira missão de investigação e coleta
+- [ ] Mais NPCs, lojas, hospedagem e missões ramificadas
+
+## 3. Caminhos Beyonder
+- [x] Estrutura modular de caminhos: Tolo, Sol e Porta
+- [x] Caminho do Tolo iniciado na Sequência 9 — Vidente
+- [x] Registro separado da EXP e do nível comum
+- [ ] Caminho do Tolo completo, Sequência 9 até 0
+- [ ] Caminhos vizinhos, combinações raríssimas e consequências
+
+## 4. Poções, fórmulas e digestão
+- [x] Ingredientes e preparo de poção experimental por NPC
+- [x] Progresso de atuação separado da EXP
+- [ ] Fórmulas canônicas completas e ingredientes específicos por sequência
+- [ ] Digestão contextual, risco de perda de controle e avanço com requisitos
+
+## 5. Habilidades e poderes
+- [x] Desbloqueio inicial de Visão Espiritual pela missão
+- [ ] Árvore de habilidades, custos, recarga e evolução por uso
+- [ ] Poderes próprios de cada sequência e caminho
+
+## 6. Mundo e aventura
+- [x] Estrada de Tingen e área de combate
 - [ ] Floresta, ruínas, dimensão espiritual e masmorras
-- [ ] Inimigos comuns, elites e chefes com padrões próprios
-- [ ] Inventário expandido, equipamentos e crafting
-- [ ] Conteúdo pós-Sequência 0
+- [ ] Chefes com fases, padrões e recompensas exclusivas
 
-## Ferramentas
-- [ ] Painel cheat e salvamento de teste separado
+## 7. Sistemas avançados
+- [ ] Equipamentos, atributos secundários e crafting
+- [ ] Caminhos adicionais, sequências superiores e conteúdo pós-Sequência 0
+
+## Ferramentas e compilação
+- [ ] Painel de teste e salvamento separado
 - [ ] Build Windows/Linux
-- [ ] Testes reais de cada atualização do APK em dispositivos
-
-## Compilação
-- O workflow Android não roda em cada commit.
-- A compilação pelo GitHub Actions só acontece quando iniciada manualmente em Actions → Build Godot game → Run workflow.
+- O workflow Android permanece manual: Actions → Build Godot game → Run workflow.
