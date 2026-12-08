@@ -54,9 +54,9 @@ func _generate_world() -> void:
 			if (x * 19 + y * 7) % 37 == 0:
 				bushes.append(Vector2(x * TILE + 16, y * TILE + 16))
 	characters = [
-		{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "job":"Explorador", "selected":true, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "beyonder":false, "sequence":10},
-		{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "job":"Coletora", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "beyonder":false, "sequence":10},
-		{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "job":"Construtor", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "beyonder":false, "sequence":10}
+		{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "job":"Explorador", "selected":true, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "sequence":10},
+		{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "job":"Coletora", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "sequence":10},
+		{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "job":"Construtor", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "sequence":10}
 	]
 	buildings = [
 		{"kind":"Abrigo", "pos":Vector2(704, 544), "size":Vector2(96,64), "color":Color(0.35,0.27,0.22)}
@@ -217,9 +217,14 @@ func _auto_work(delta: float) -> void:
 		if task == "":
 			actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 5.0 * delta)
 			continue
-		# A tarefa permanece ativa; sem estamina o colono descansa e depois retoma.
-		if float(actor.stamina) <= 20.0:
+		# A tarefa permanece ativa; o colono descansa até recuperar fôlego suficiente.
+		if bool(actor.resting):
 			actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 5.0 * delta)
+			if float(actor.stamina) >= 70.0:
+				actor.resting = false
+			continue
+		if float(actor.stamina) <= 20.0:
+			actor.resting = true
 			continue
 		var nodes: Array[Vector2] = _nodes_for(task)
 		if nodes.is_empty():
