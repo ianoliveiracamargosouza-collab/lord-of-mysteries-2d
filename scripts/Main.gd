@@ -185,7 +185,7 @@ func _draw_world() -> void:
 		for x in range(MAP_W):
 			var p := Vector2(x*TILE,y*TILE)
 			var n := (x*7+y*13)%5
-			var c := [Color(0.20,0.29,0.20),Color(0.22,0.31,0.22),Color(0.18,0.27,0.19),Color(0.24,0.30,0.21),Color(0.19,0.28,0.20)][n]
+			var c: Color = [Color(0.20,0.29,0.20),Color(0.22,0.31,0.22),Color(0.18,0.27,0.19),Color(0.24,0.30,0.21),Color(0.19,0.28,0.20)][n]
 			draw_rect(Rect2(p,Vector2(TILE-1,TILE-1)),c)
 	for x in range(0, MAP_W):
 		var river_y := 6 + int(sin(float(x)*0.22)*2.0)
@@ -262,7 +262,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_E:
 			_gather()
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var world_pos := (event.position - get_viewport_rect().size/2.0) / zoom_level + camera_pos
+		var world_pos: Vector2 = (event.position - get_viewport_rect().size/2.0) / zoom_level + camera_pos
 		_handle_world_click(world_pos)
 
 func _handle_world_click(p: Vector2) -> void:
@@ -277,7 +277,7 @@ func _handle_world_click(p: Vector2) -> void:
 				_set_message("Agora você controla %s." % characters[i].name)
 			return
 	if build_mode != "":
-		var cost := {"Casa":[8,0,0],"Plantação":[3,0,0],"Laboratório":[10,4,0]}[build_mode]
+		var cost: Array = {"Casa":[8,0,0],"Plantação":[3,0,0],"Laboratório":[10,4,0]}[build_mode]
 		if wood >= cost[0] and stone >= cost[1]:
 			wood -= cost[0]
 			stone -= cost[1]
