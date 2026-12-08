@@ -54,9 +54,9 @@ func _generate_world() -> void:
 			if (x * 19 + y * 7) % 37 == 0:
 				bushes.append(Vector2(x * TILE + 16, y * TILE + 16))
 	characters = [
-		{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "job":"Explorador", "selected":true, "task":""},
-		{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "job":"Coletora", "selected":false, "task":""},
-		{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "job":"Construtor", "selected":false, "task":""}
+		{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "job":"Explorador", "selected":true, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "beyonder":false, "sequence":10},
+		{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "job":"Coletora", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "beyonder":false, "sequence":10},
+		{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "job":"Construtor", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "beyonder":false, "sequence":10}
 	]
 	buildings = [
 		{"kind":"Abrigo", "pos":Vector2(704, 544), "size":Vector2(96,64), "color":Color(0.35,0.27,0.22)}
@@ -166,7 +166,11 @@ func _add_button(parent: Control, title: String, callback: Callable) -> void:
 	parent.add_child(b)
 
 func _status_text() -> String:
-	return "Dia %d  •  %02d:00\nMadeira %d   Comida %d   Pedra %d" % [day, int(hour), wood, food, stone]
+	var c: Dictionary = characters[controlled_id] if not characters.is_empty() else {}
+	var stamina_text := ""
+	if not c.is_empty():
+		stamina_text = "\nEstamina %d/%d  •  %s" % [int(c.stamina), int(c.max_stamina), "Beyonder" if c.beyonder else "Humano"]
+	return "Dia %d  •  %02d:00\nMadeira %d   Comida %d   Pedra %d%s" % [day, int(hour), wood, food, stone, stamina_text]
 
 func _process(delta: float) -> void:
 	if control_mode and controlled_id >= 0:
@@ -187,9 +191,15 @@ func _process(delta: float) -> void:
 			if direction == Vector2.ZERO:
 				direction.x = float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A))
 				direction.y = float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W))
-		characters[controlled_id].pos += direction.normalized() * 155.0 * delta
-		characters[controlled_id].pos.x = clamp(characters[controlled_id].pos.x, 32.0, WORLD_W - 32.0)
-		characters[controlled_id].pos.y = clamp(characters[controlled_id].pos.y, 32.0, WORLD_H - 32.0)
+		var actor: Dictionary = characters[controlled_id]
+		if direction.length() > 0.05 and float(actor.stamina) > 0.0:
+			var move_speed: float = 155.0 if float(actor.stamina) > 18.0 else 85.0
+			actor.pos += direction.normalized() * move_speed * delta
+			actor.stamina = maxf(0.0, float(actor.stamina) - 5.0 * delta)
+		else:
+			actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 4.0 * delta)
+		actor.pos.x = clamp(actor.pos.x, 32.0, WORLD_W - 32.0)
+		actor.pos.y = clamp(actor.pos.y, 32.0, WORLD_H - 32.0)
 	else:
 		_auto_work(delta)
 	message_time = max(0.0, message_time - delta)
@@ -203,22 +213,34 @@ func _auto_work(delta: float) -> void:
 	for i in range(characters.size()):
 		if control_mode and i == controlled_id:
 			continue
-		var task: String = str(characters[i].get("task", ""))
+		var actor: Dictionary = characters[i]
+		var task: String = str(actor.get("task", ""))
 		if task == "":
+			actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 5.0 * delta)
+			continue
+		# A tarefa permanece ativa; sem estamina o colono descansa e depois retoma.
+		if float(actor.stamina) <= 20.0:
+			actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 5.0 * delta)
 			continue
 		var nodes: Array[Vector2] = _nodes_for(task)
 		if nodes.is_empty():
-			characters[i]["task"] = ""
+			actor["task"] = ""
 			continue
 		var target: Vector2 = nodes[0]
 		for node in nodes:
-			if characters[i].pos.distance_to(node) < characters[i].pos.distance_to(target):
+			if actor.pos.distance_to(node) < actor.pos.distance_to(target):
 				target = node
-		var p: Vector2 = characters[i].pos
-		if p.distance_to(target) > 20.0:
-			characters[i].pos = p.move_toward(target, 75.0 * delta)
+		if actor.pos.distance_to(target) > 20.0:
+			actor.pos = actor.pos.move_toward(target, 75.0 * delta)
+			actor.stamina = maxf(0.0, float(actor.stamina) - 1.5 * delta)
 		else:
-			_complete_collection(i, task, target)
+			actor.work_timer = float(actor.work_timer) + delta
+			if float(actor.work_timer) >= 3.0:
+				actor.work_timer = 0.0
+				var work_cost: float = 7.0 if bool(actor.beyonder) else 12.0
+				actor.stamina = maxf(0.0, float(actor.stamina) - work_cost)
+				_yield_resource(task)
+				_set_message("%s continua coletando %s. Estamina: %d/%d." % [actor.name, task, int(actor.stamina), int(actor.max_stamina)])
 
 func _draw() -> void:
 	var screen_center: Vector2 = get_viewport_rect().size / 2.0
@@ -313,7 +335,13 @@ func _draw_characters() -> void:
 		draw_string(ThemeDB.fallback_font, p + Vector2(-25, -24), str(c.name), HORIZONTAL_ALIGNMENT_CENTER, 52, 11, Color("#f1e9d6"))
 		var current_task: String = str(c.get("task", ""))
 		if current_task != "":
-			draw_string(ThemeDB.fallback_font, p + Vector2(-22, 27), "→ " + current_task, HORIZONTAL_ALIGNMENT_CENTER, 60, 9, Color("#e6d49a"))
+			draw_string(ThemeDB.fallback_font, p + Vector2(-22, 27), "∞ " + current_task, HORIZONTAL_ALIGNMENT_CENTER, 60, 9, Color("#e6d49a"))
+		if bool(c.get("beyonder", false)):
+			draw_arc(p + Vector2(0, -2), 13, 0, TAU, 24, Color("#8bd5c5", 0.75), 1.5)
+		if c.id == controlled_id:
+			var stamina_ratio: float = float(c.stamina) / maxf(1.0, float(c.max_stamina))
+			draw_rect(Rect2(p + Vector2(-12, 17), Vector2(24, 3)), Color("#182019"))
+			draw_rect(Rect2(p + Vector2(-12, 17), Vector2(24 * stamina_ratio, 3)), Color("#d5bd69") if not bool(c.beyonder) else Color("#70c7bd"))
 
 func _zoom_in() -> void:
 	zoom_level = min(1.5, zoom_level + 0.1)
@@ -334,7 +362,9 @@ func _toggle_control() -> void:
 	queue_redraw()
 
 func _cycle_build() -> void:
-	var options := ["Casa","Plantação"]
+	var options := ["Casa", "Plantação"]
+	if lab_unlocked:
+		options.append("Laboratório")
 	var idx := options.find(build_mode)
 	build_mode = options[(idx+1)%options.size()]
 	_set_message("Construção selecionada: %s. Toque no terreno livre para posicionar." % build_mode)
@@ -382,19 +412,15 @@ func _assign_collection(kind: String) -> void:
 	collection_panel.visible = false
 	_set_message("%s vai coletar %s." % [characters[controlled_id].name, kind])
 
-func _complete_collection(character_index: int, kind: String, target: Vector2) -> void:
-	var nodes: Array[Vector2] = _nodes_for(kind)
-	var index := nodes.find(target)
-	if index >= 0:
-		nodes.remove_at(index)
-		if kind == "madeira":
-			wood += 3
-		elif kind == "pedra":
-			stone += 2
-		else:
-			food += 3
-	characters[character_index]["task"] = ""
-	_set_message("%s coletou recursos." % characters[character_index].name)
+func _yield_resource(kind: String) -> void:
+	# Pontos de coleta permanecem no mapa e produzem enquanto a tarefa estiver ativa.
+	if kind == "madeira":
+		wood += 3
+	elif kind == "pedra":
+		stone += 2
+	else:
+		food += 2
+	status_label.text = _status_text()
 
 func _research() -> void:
 	if not formula_discovered:
@@ -412,8 +438,7 @@ func _research() -> void:
 		wood -= 6
 		stone -= 4
 		lab_unlocked = true
-		buildings.append({"kind":"Laboratório alquímico","pos":Vector2(820,560),"size":Vector2(80,64),"color":Color(0.25,0.23,0.37)})
-		_set_message("Laboratório alquímico desbloqueado e construído na base.")
+		_set_message("Projeto do laboratório desbloqueado! Selecione Construir e coloque-o em um terreno livre.")
 	elif not potion_brewed:
 		if food < 3 or stone < 2:
 			_set_message("No laboratório: faltam 3 alimentos e 2 pedras como reagentes iniciais.")
@@ -424,7 +449,11 @@ func _research() -> void:
 		_set_message("Poção de Vidente preparada! Pesquise novamente para consumi-la.")
 	else:
 		potion_brewed = false
-		_set_message("Poção consumida! Protagonista alcançou Vidente — Sequência 9.")
+		characters[0].beyonder = true
+		characters[0].sequence = 9
+		characters[0].max_stamina = 150.0
+		characters[0].stamina = 150.0
+		_set_message("Poção consumida! Você alcançou Vidente — Sequência 9. Seu corpo e sua percepção mudaram.")
 	status_label.text = _status_text()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -457,18 +486,42 @@ func _handle_world_click(p: Vector2) -> void:
 				_set_message("Agora você controla %s." % characters[i].name)
 			return
 	if build_mode != "":
-		var cost: Array = {"Casa":[8,0,0],"Plantação":[3,0,0],"Laboratório":[10,4,0]}[build_mode]
-		if wood >= cost[0] and stone >= cost[1]:
-			wood -= cost[0]
-			stone -= cost[1]
-			var size := Vector2(64,64) if build_mode == "Casa" else Vector2(80,48)
-			var color := Color(0.34,0.26,0.21) if build_mode == "Casa" else (Color(0.24,0.35,0.18) if build_mode == "Plantação" else Color(0.25,0.23,0.37))
-			buildings.append({"kind":build_mode,"pos":Vector2(round(p.x/TILE)*TILE+16,round(p.y/TILE)*TILE+16),"size":size,"color":color})
-			_set_message("%s construída!" % build_mode)
-			build_mode = ""
-		else:
+		var costs: Dictionary = {"Casa":[8,0], "Plantação":[3,0], "Laboratório":[10,4]}
+		var sizes: Dictionary = {"Casa":Vector2(64,64), "Plantação":Vector2(80,48), "Laboratório":Vector2(80,64)}
+		var colors: Dictionary = {"Casa":Color(0.34,0.26,0.21), "Plantação":Color(0.24,0.35,0.18), "Laboratório":Color(0.25,0.23,0.37)}
+		var snapped_pos := Vector2(floor(p.x / TILE) * TILE + TILE * 0.5, floor(p.y / TILE) * TILE + TILE * 0.5)
+		var size: Vector2 = sizes[build_mode]
+		var cost: Array = costs[build_mode]
+		if not _can_place_building(snapped_pos, size):
+			_set_message("Terreno ocupado! Não é possível sobrepor construções ou bloquear recursos.")
+		elif wood < int(cost[0]) or stone < int(cost[1]):
 			_set_message("Recursos insuficientes para construir %s." % build_mode)
+		else:
+			wood -= int(cost[0])
+			stone -= int(cost[1])
+			buildings.append({"kind":build_mode,"pos":snapped_pos,"size":size,"color":colors[build_mode]})
+			_set_message("%s construída em terreno livre!" % build_mode)
+			build_mode = ""
 	queue_redraw()
+
+func _can_place_building(center: Vector2, size: Vector2) -> bool:
+	var candidate := Rect2(center - size * 0.5, size).grow(-3.0)
+	if candidate.position.x < 32 or candidate.position.y < 32 or candidate.end.x > WORLD_W - 32 or candidate.end.y > WORLD_H - 32:
+		return false
+	for building in buildings:
+		var occupied := Rect2(building.pos - building.size * 0.5, building.size).grow(4.0)
+		if candidate.intersects(occupied):
+			return false
+	for resource_pos in trees:
+		if candidate.has_point(resource_pos):
+			return false
+	for resource_pos in rocks:
+		if candidate.has_point(resource_pos):
+			return false
+	for resource_pos in bushes:
+		if candidate.has_point(resource_pos):
+			return false
+	return true
 
 func _draw_joystick(area: Control) -> void:
 	var center := Vector2(90,90)
