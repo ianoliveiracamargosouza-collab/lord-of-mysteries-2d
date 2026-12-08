@@ -1018,6 +1018,25 @@ func _on_creature_defeated(beyonder_kill: bool) -> void:
 		status_label.text = _status_text()
 	queue_redraw()
 
+func _apply_creature_profile(region_id: int) -> void:
+	var variant_id: int = region_creature_variant[region_id]
+	# Cada família tem um ritmo de combate próprio: caçador, emboscador ou brutamontes.
+	if variant_id == 0:
+		creature_move_speed = 82.0
+		creature_attack_range = 34.0
+		creature_attack_damage = 6 + region_id * 2
+		creature_attack_cooldown = 1.25
+	elif variant_id == 1:
+		creature_move_speed = 108.0
+		creature_attack_range = 42.0
+		creature_attack_damage = 5 + region_id * 2
+		creature_attack_cooldown = 1.0
+	else:
+		creature_move_speed = 48.0
+		creature_attack_range = 48.0
+		creature_attack_damage = 11 + region_id * 3
+		creature_attack_cooldown = 2.0
+
 func _update_creature_respawns() -> void:
 	for region_id in range(region_names.size()):
 		if region_creature_defeated[region_id] and region_creature_respawn_day[region_id] > 0 and day >= region_creature_respawn_day[region_id]:
@@ -1028,7 +1047,7 @@ func _update_creature_respawns() -> void:
 				creature_max_hp = region_creature_hp[region_id]
 				creature_hp = creature_max_hp
 				creature_name = _creature_variant_name(region_id, region_creature_variant[region_id])
-				creature_attack_damage = 7 + region_id * 2 + region_creature_variant[region_id]
+				_apply_creature_profile(region_id)
 				creature_pos = Vector2(WORLD_W * 0.68, WORLD_H * 0.52)
 			_set_message("Uma nova presença sobrenatural surgiu em %s: %s." % [region_names[region_id], _creature_variant_name(region_id, region_creature_variant[region_id])])
 
@@ -1066,26 +1085,54 @@ func _update_creature_ai(delta: float) -> void:
 func _draw_creature() -> void:
 	if creature_defeated:
 		return
-	draw_circle(creature_pos + Vector2(0, 12), 18.0, Color("#10130f", 0.65))
-	var hide_color: Color = Color("#403b4d") if current_region == 0 else (Color("#514338") if current_region == 1 else Color("#354e55"))
-	var shadow_color: Color = hide_color.darkened(0.35)
-	draw_rect(Rect2(creature_pos + Vector2(-15, -11), Vector2(30, 29)), shadow_color)
-	draw_rect(Rect2(creature_pos + Vector2(-11, -17), Vector2(22, 35)), hide_color)
-	draw_rect(Rect2(creature_pos + Vector2(-19, -7), Vector2(8, 18)), hide_color.lightened(0.12))
-	draw_rect(Rect2(creature_pos + Vector2(11, -7), Vector2(8, 18)), hide_color.lightened(0.12))
-	draw_rect(Rect2(creature_pos + Vector2(-13, 12), Vector2(8, 12)), shadow_color)
-	draw_rect(Rect2(creature_pos + Vector2(5, 12), Vector2(8, 12)), shadow_color)
-	draw_colored_polygon(PackedVector2Array([creature_pos + Vector2(-11, -16), creature_pos + Vector2(-18, -27), creature_pos + Vector2(-3, -19)]), hide_color)
-	draw_colored_polygon(PackedVector2Array([creature_pos + Vector2(11, -16), creature_pos + Vector2(18, -27), creature_pos + Vector2(3, -19)]), hide_color)
-	draw_rect(Rect2(creature_pos + Vector2(-9, -8), Vector2(5, 4)), Color("#e58c70"))
-	draw_rect(Rect2(creature_pos + Vector2(4, -8), Vector2(5, 4)), Color("#e58c70"))
+	var variant_id: int = region_creature_variant[current_region]
+	var palette: Array = [
+		[Color("#594b50"), Color("#302a35"), Color("#e58c70")],
+		[Color("#344c46"), Color("#1b2a2a"), Color("#8ce0b5")],
+		[Color("#716044"), Color("#332b24"), Color("#e7c77d")]
+	]
+	var colors: Array = palette[posmod(variant_id, 3)]
+	var body_color: Color = colors[0]
+	var shade: Color = colors[1]
+	var eye_color: Color = colors[2]
+	draw_circle(creature_pos + Vector2(0, 13), 22.0, Color("#10130f", 0.65))
+	match variant_id:
+		0:
+			# Caçador: corpo baixo, focinho e patas alongadas.
+			draw_colored_polygon(PackedVector2Array([creature_pos + Vector2(-23,-5), creature_pos + Vector2(-10,-17), creature_pos + Vector2(13,-14), creature_pos + Vector2(25,-2), creature_pos + Vector2(15,10), creature_pos + Vector2(-17,10)]), body_color)
+			draw_colored_polygon(PackedVector2Array([creature_pos + Vector2(9,-12), creature_pos + Vector2(15,-27), creature_pos + Vector2(21,-12)]), shade)
+			draw_colored_polygon(PackedVector2Array([creature_pos + Vector2(-8,7), creature_pos + Vector2(-17,23), creature_pos + Vector2(-5,18)]), shade)
+			draw_colored_polygon(PackedVector2Array([creature_pos + Vector2(10,7), creature_pos + Vector2(20,21), creature_pos + Vector2(22,8)]), shade)
+			draw_circle(creature_pos + Vector2(15,-5), 3.5, eye_color)
+		1:
+			# Parasita/emboscador: núcleo suspenso e tentáculos.
+			draw_circle(creature_pos, 13.0, shade)
+			draw_circle(creature_pos, 9.0, body_color)
+			for tentacle in range(6):
+				var angle: float = TAU * float(tentacle) / 6.0
+				var end_point: Vector2 = creature_pos + Vector2(cos(angle) * 27.0, sin(angle) * 27.0)
+				draw_line(creature_pos + Vector2(cos(angle) * 8.0, sin(angle) * 8.0), end_point, body_color, 5.0)
+				draw_circle(end_point, 3.0, shade)
+			draw_circle(creature_pos + Vector2(-4,-2), 3.0, eye_color)
+			draw_circle(creature_pos + Vector2(5,2), 3.0, eye_color)
+		_:
+			# Brutamontes: corpo alto, placas e braços pesados.
+			draw_rect(Rect2(creature_pos + Vector2(-17,-22), Vector2(34,43)), shade)
+			draw_rect(Rect2(creature_pos + Vector2(-13,-19), Vector2(26,36)), body_color)
+			draw_rect(Rect2(creature_pos + Vector2(-26,-9), Vector2(10,24)), shade)
+			draw_rect(Rect2(creature_pos + Vector2(16,-9), Vector2(10,24)), shade)
+			draw_colored_polygon(PackedVector2Array([creature_pos + Vector2(-14,-18), creature_pos + Vector2(-20,-31), creature_pos + Vector2(-3,-23)]), body_color)
+			draw_colored_polygon(PackedVector2Array([creature_pos + Vector2(14,-18), creature_pos + Vector2(20,-31), creature_pos + Vector2(3,-23)]), body_color)
+			draw_rect(Rect2(creature_pos + Vector2(-11,15), Vector2(9,13)), shade)
+			draw_rect(Rect2(creature_pos + Vector2(3,15), Vector2(9,13)), shade)
+			draw_circle(creature_pos + Vector2(-6,-7), 3.0, eye_color)
+			draw_circle(creature_pos + Vector2(6,-7), 3.0, eye_color)
 	if precognition_time > 0.0:
-		draw_arc(creature_pos, 34.0, 0.0, TAU, 32, Color("#f3c96b", 0.95), 3.0)
-	draw_string(ThemeDB.fallback_font, creature_pos + Vector2(-65, -29), creature_name, HORIZONTAL_ALIGNMENT_CENTER, 130, 11, Color("#f0d8e4"))
-	draw_rect(Rect2(creature_pos + Vector2(-24, 22), Vector2(48, 5)), Color("#241a20"))
-	draw_rect(Rect2(creature_pos + Vector2(-24, 22), Vector2(48.0 * float(creature_hp) / float(creature_max_hp), 5)), Color("#d45b70"))
-	draw_string(ThemeDB.fallback_font, creature_pos + Vector2(-28, 40), "%d/%d HP" % [creature_hp, creature_max_hp], HORIZONTAL_ALIGNMENT_CENTER, 56, 9, Color("#f0d8e4"))
-
+		draw_arc(creature_pos, 36.0, 0.0, TAU, 32, Color("#f3c96b", 0.95), 3.0)
+	draw_string(ThemeDB.fallback_font, creature_pos + Vector2(-75, -39), creature_name, HORIZONTAL_ALIGNMENT_CENTER, 150, 11, Color("#f0d8e4"))
+	draw_rect(Rect2(creature_pos + Vector2(-24, 27), Vector2(48, 5)), Color("#241a20"))
+	draw_rect(Rect2(creature_pos + Vector2(-24, 27), Vector2(48.0 * float(creature_hp) / float(creature_max_hp), 5)), Color("#d45b70"))
+	draw_string(ThemeDB.fallback_font, creature_pos + Vector2(-28, 45), "%d/%d HP" % [creature_hp, creature_max_hp], HORIZONTAL_ALIGNMENT_CENTER, 56, 9, Color("#f0d8e4"))
 func _region_resource_hint() -> String:
 	match current_region:
 		0:
@@ -1109,7 +1156,7 @@ func _change_region(direction: int) -> void:
 	creature_pos = Vector2(WORLD_W * 0.68, WORLD_H * 0.52)
 	creature_max_hp = _creature_base_hp(current_region, region_creature_variant[current_region])
 	creature_name = _creature_variant_name(current_region, region_creature_variant[current_region])
-	creature_attack_damage = 7 + current_region * 2 + region_creature_variant[current_region]
+	_apply_creature_profile(current_region)
 	creature_hp = region_creature_hp[current_region]
 	creature_defeated = region_creature_defeated[current_region]
 	_generate_world()
