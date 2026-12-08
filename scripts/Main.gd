@@ -481,6 +481,7 @@ func _research() -> void:
 	else:
 		potion_brewed = false
 		characters[0].beyonder = true
+		characters[0].pathway = "Vidente"
 		characters[0].sequence = 9
 		characters[0].max_stamina = 150.0
 		characters[0].stamina = 150.0
