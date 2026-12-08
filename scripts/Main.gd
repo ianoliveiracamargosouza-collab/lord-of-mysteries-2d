@@ -35,9 +35,15 @@ var ui: CanvasLayer
 var status_label: Label
 var mode_button: Button
 var joystick_area: Control
+var spiritual_vision_time := 0.0
+var spiritual_vision_cooldown := 0.0
+var spiritual_clues: Array[Vector2] = []
+var discovered_spiritual_clues: Array[Vector2] = []
+var spiritual_fragments := 0
 
 func _ready() -> void:
 	_generate_world()
+	spiritual_clues = [Vector2(500, 310), Vector2(980, 420), Vector2(1180, 720), Vector2(420, 780)]
 	_create_ui()
 	queue_redraw()
 
@@ -114,6 +120,7 @@ func _create_ui() -> void:
 	_add_button(actions, "Construir", _cycle_build)
 	_add_button(actions, "Coletar", _gather)
 	_add_button(actions, "Pesquisar", _research)
+	_add_button(actions, "Visão", _spiritual_vision)
 
 	collection_panel = PanelContainer.new()
 	collection_panel.position = Vector2(18, 82)
@@ -170,12 +177,14 @@ func _status_text() -> String:
 	var stamina_text := ""
 	if not c.is_empty():
 		stamina_text = "\nEstamina %d/%d  •  %s" % [int(c.stamina), int(c.max_stamina), "Beyonder" if c.beyonder else "Humano"]
-	return "Dia %d  •  %02d:00\nMadeira %d   Comida %d   Pedra %d%s" % [day, int(hour), wood, food, stone, stamina_text]
+	return "Dia %d  •  %02d:00\nMadeira %d   Comida %d   Pedra %d%s\nFragmentos espirituais: %d" % [day, int(hour), wood, food, stone, stamina_text, spiritual_fragments]
 
 func _process(delta: float) -> void:
 	if control_mode and controlled_id >= 0:
 		camera_pos = camera_pos.lerp(characters[controlled_id].pos, min(1.0, delta * 4.0))
 	hour += delta * 0.18
+	spiritual_vision_time = maxf(0.0, spiritual_vision_time - delta)
+	spiritual_vision_cooldown = maxf(0.0, spiritual_vision_cooldown - delta)
 	if hour >= 24.0:
 		hour -= 24.0
 		day += 1
@@ -253,6 +262,7 @@ func _draw() -> void:
 	_draw_trees()
 	_draw_buildings()
 	_draw_characters()
+	_draw_spiritual_clues()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_world() -> void:
@@ -373,6 +383,41 @@ func _draw_characters() -> void:
 			var stamina_ratio: float = float(c.stamina) / maxf(1.0, float(c.max_stamina))
 			draw_rect(Rect2(p + Vector2(-12, 17), Vector2(24, 3)), Color("#182019"))
 			draw_rect(Rect2(p + Vector2(-12, 17), Vector2(24 * stamina_ratio, 3)), Color("#d5bd69") if not bool(c.beyonder) else Color("#70c7bd"))
+
+func _spiritual_vision() -> void:
+	if not bool(characters[controlled_id].get("beyonder", false)) or str(characters[controlled_id].get("pathway", "")) != "Vidente":
+		_set_message("Somente um Beyonder do caminho do Vidente pode usar Visão Espiritual.")
+		return
+	if spiritual_vision_cooldown > 0.0:
+		_set_message("Sua percepção precisa descansar. Aguarde %.1f segundos." % spiritual_vision_cooldown)
+		return
+	spiritual_vision_time = 8.0
+	spiritual_vision_cooldown = 22.0
+	_set_message("Visão Espiritual ativada! Procure marcas sobrenaturais brilhando pelo mapa.")
+	queue_redraw()
+
+func _draw_spiritual_clues() -> void:
+	if spiritual_vision_time <= 0.0:
+		return
+	var observer: Vector2 = characters[controlled_id].pos
+	for clue in spiritual_clues:
+		if discovered_spiritual_clues.has(clue) or observer.distance_to(clue) > 420.0:
+			continue
+		draw_circle(clue, 15.0, Color(0.25, 0.85, 0.78, 0.18))
+		draw_arc(clue, 18.0, 0.0, TAU, 32, Color(0.55, 1.0, 0.88, 0.95), 2.5)
+		draw_line(clue + Vector2(-8, 0), clue + Vector2(8, 0), Color(0.75, 1.0, 0.92), 2.0)
+		draw_line(clue + Vector2(0, -8), clue + Vector2(0, 8), Color(0.75, 1.0, 0.92), 2.0)
+
+func _try_collect_spiritual_clue(p: Vector2) -> bool:
+	if spiritual_vision_time <= 0.0:
+		return false
+	for clue in spiritual_clues:
+		if not discovered_spiritual_clues.has(clue) and p.distance_to(clue) <= 28.0 and characters[controlled_id].pos.distance_to(clue) <= 90.0:
+			discovered_spiritual_clues.append(clue)
+			spiritual_fragments += 1
+			_set_message("Você encontrou um vestígio espiritual! Fragmentos: %d. Investigue outros rastros." % spiritual_fragments)
+			return true
+	return false
 
 func _zoom_in() -> void:
 	zoom_level = min(1.5, zoom_level + 0.1)
@@ -517,6 +562,8 @@ func _handle_world_click(p: Vector2) -> void:
 			if control_mode:
 				_set_message("Agora você controla %s." % characters[i].name)
 			return
+	if _try_collect_spiritual_clue(p):
+		return
 	if build_mode != "":
 		var costs: Dictionary = {"Casa":[8,0], "Plantação":[3,0], "Laboratório":[10,4]}
 		var sizes: Dictionary = {"Casa":Vector2(64,64), "Plantação":Vector2(80,48), "Laboratório":Vector2(80,64)}
