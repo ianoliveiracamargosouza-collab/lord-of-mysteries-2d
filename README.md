@@ -1,18 +1,27 @@
 # Lord of Mysteries 2D
-Protótipo inicial jogável em Godot 4, com foco em PC e Android.
+RPG de ação 2D em pixel art, para PC e Android, inspirado no universo de Lord of Mysteries.
 
-## Estado atual
-- Movimento e combate corpo a corpo.
-- Criaturas hostis que perseguem e atacam.
-- Vida, experiência e evolução de nível de protótipo.
-- Estrutura inicial para expansão dos caminhos Beyonder, poções, digestão, inventário, equipamentos, missões, cidades, masmorras e chefes.
-
-## Executar
-Abra `project.godot` no Godot 4.4.1 ou superior e pressione F6/F5.
+## Sistemas já jogáveis
+- Movimento e combate corpo a corpo direcional.
+- Três tipos de criaturas comuns e uma criatura elite.
+- Inimigos perseguem e atacam o jogador; possuem barras de vida.
+- Experiência, níveis e crescimento de vida máxima e dano.
+- Poções de cura consumíveis.
+- Recompensas de combate: moedas, pétalas sombrias e fragmentos espirituais.
+- Inventário básico e HUD com vida, EXP e poções.
 
 ## Controles
-- PC: WASD/setas para mover; Espaço/Enter para atacar.
-- Android: botões touch direcionais e botão de ataque aparecem automaticamente em dispositivos móveis.
+- PC: WASD/setas para mover; Espaço/Enter para atacar; Q para usar poção; I para abrir/fechar inventário.
+- Android: controles touch direcionais, ataque e poção.
+
+## Próximos sistemas
+Cidade inicial, NPCs, missões, caminhos Beyonder, poções de sequência, digestão, habilidades, equipamentos, crafting, masmorras, chefes e salvamento estão planejados em docs/ROADMAP.md.
+
+## Executar
+Abra project.godot no Godot 4.4.1 ou superior e pressione F6/F5.
+
+## APK
+O workflow não é executado automaticamente a cada commit. Para gerar APK pelo GitHub, abra Actions → Build Godot game → Run workflow.
 
 ## Licença
 Os gráficos desta base são desenhados por código, sem assets externos. Código sob MIT; ver LICENSE.
