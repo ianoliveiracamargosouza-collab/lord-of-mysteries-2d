@@ -532,10 +532,9 @@ func _admin_grant_test_resources() -> void:
 	spiritual_fragments += 100
 	investigation_evidence += 50
 	accumulated_wishes = 12
-	if not historical_records.is_empty():
-		return
-	_add_historical_record(creature_name)
-	_add_historical_record("Beyonder Descontrolado")
+	if historical_records.is_empty():
+		_add_historical_record(creature_name)
+		_add_historical_record("Beyonder Descontrolado")
 	_set_message("ADMIN: materiais, fragmentos, evidências e desejos de teste adicionados.")
 
 func _build_beyonder_panel() -> void:
