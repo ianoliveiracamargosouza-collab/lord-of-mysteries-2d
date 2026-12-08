@@ -1048,7 +1048,8 @@ func _on_creature_defeated(beyonder_kill: bool) -> void:
 	region_creature_variant[current_region] = posmod(region_creature_variant[current_region] + 1, 3)
 	spiritual_fragments += 2
 	investigation_evidence += 1
-	seer_acting = minf(100.0, seer_acting + 10.0)
+	if bool(characters[controlled_id].get("beyonder", false)) and str(characters[controlled_id].get("pathway", "")) == "Tolo":
+		seer_acting = minf(100.0, seer_acting + 10.0)
 	var essence_chance: float = 0.70 if current_region == 2 else (0.55 if current_region == 1 else 0.40)
 	if first_fallen_beyonder:
 		_set_message("O Beyonder Descontrolado caiu. Ele deixou uma MOCHILA no chão. Aproxime-se e toque nela para examinar o conteúdo.")
@@ -1126,7 +1127,7 @@ func _update_creature_ai(delta: float) -> void:
 			target.task = ""
 			_set_message("%s foi derrubado pela criatura! Derrote-a para proteger os sobreviventes." % str(target.name))
 		else:
-			_set_message("A criatura atacou %s! -%d de vida (%d/%d)." % [str(target.name), creature_attack_damage, new_hp, int(target.max_hp)])
+			_set_message("A criatura atacou %s! -%d de vida (%d/%d)." % [str(target.name), incoming_damage, new_hp, int(target.max_hp)])
 		queue_redraw()
 
 
@@ -1525,7 +1526,7 @@ func _research() -> void:
 		ascended["stamina"] = 150.0
 		seer_acting = 0.0
 		loss_of_control = 0.0
-		equipped_beyonder_skills = ["Visão Espiritual", "Passo do Vidente", "Rastreamento Espiritual"]
+		equipped_beyonder_skills = ["Visão Espiritual", "Passo do Vidente"]
 		_build_beyonder_panel()
 		_rebuild_skill_action_bar()
 		_set_message("%s consumiu a poção! Vidente — Sequência 9. As habilidades e a digestão agora pertencem a este personagem." % str(ascended.name))
