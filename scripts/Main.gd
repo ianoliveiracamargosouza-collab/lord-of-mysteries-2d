@@ -1312,8 +1312,9 @@ func _open_formula_notebook() -> void:
 		potion_state = "pronta para consumo"
 	var recipe_text := "Fórmula ainda não decifrada. Reúna anotações e use Pesquisar."
 	if formula_discovered:
-		recipe_text = "Receita experimental do jogo: 2 Ervas-da-lua + 1 Água limpa + 1 Essência de criatura.\nErvas e água: tarefa Buscar alimentos. Essência: criatura sobrenatural derrotada.\nÉ uma adaptação de gameplay, não uma receita canônica confirmada."
-	var note := "CADERNO DE FÓRMULAS\nVidente — Sequência 9: %s\nLaboratório: %s\nPoção: %s\n\n%s" % [formula_state, lab_state, potion_state, recipe_text]
+		recipe_text = "Receita experimental: 2 Ervas-da-lua + 1 Água limpa + 1 Essência de criatura.\nErva-da-lua: Floresta de Tingen, tarefa Buscar alimentos (65% por coleta).\nÁgua limpa: mesma coleta na floresta (60% por coleta).\nEssência: derrotar criaturas; chance de 40% na floresta, 55% na vila e 70% nas cavernas.\nAs chances são regras atuais do jogo, não informações canônicas da obra."
+	var bestiary := "BESTIÁRIO\nFloresta: Lobo Corrompido, Parasita de Sombra, Espantalho Vivo.\nVila: Cadáver Errante, Saqueador Possuído, Sombra Faminta.\nCavernas: Rastejante Cristalino, Aranha de Névoa, Guardião das Cavernas.\nHá 9 variações planejadas no ciclo atual; uma criatura aparece por região. Após derrotá-la, outra variação surge depois de 2 dias no jogo.\nEssência: 40% / 55% / 70%, conforme a região.\n\n%s" % [recipe_text]
+	var note := "CADERNO DE FÓRMULAS\nVidente — Sequência 9: %s\nLaboratório: %s\nPoção: %s\n\n%s\n\n%s" % [formula_state, lab_state, potion_state, recipe_text, bestiary]
 	_set_message(note)
 
 func _research() -> void:
