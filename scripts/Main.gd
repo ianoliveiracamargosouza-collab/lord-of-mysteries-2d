@@ -393,6 +393,7 @@ func _auto_work(delta: float) -> void:
 		if task == "":
 			actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 5.0 * delta)
 			continue
+		# Personagens em outra região trabalham como uma equipe de expedição.
 		if int(actor.get("region", 0)) != current_region:
 			if bool(actor.resting):
 				actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 5.0 * delta)
@@ -409,7 +410,7 @@ func _auto_work(delta: float) -> void:
 				actor.stamina = maxf(0.0, float(actor.stamina) - remote_cost)
 				_yield_resource(task)
 			continue
-		# A tarefa permanece ativa; o colono descansa até recuperar fôlego suficiente.
+		# Na região atual, o personagem caminha até o recurso antes de trabalhar.
 		if bool(actor.resting):
 			actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 5.0 * delta)
 			if float(actor.stamina) >= 70.0:
@@ -421,6 +422,8 @@ func _auto_work(delta: float) -> void:
 		var nodes: Array[Vector2] = _nodes_for(task)
 		if nodes.is_empty():
 			actor["task"] = ""
+			actor.work_timer = 0.0
+			_set_message("%s terminou: não há mais recursos de %s nesta região." % [str(actor.name), task])
 			continue
 		var target: Vector2 = nodes[0]
 		for node in nodes:
@@ -435,8 +438,8 @@ func _auto_work(delta: float) -> void:
 				actor.work_timer = 0.0
 				var work_cost: float = 7.0 if bool(actor.beyonder) else 12.0
 				actor.stamina = maxf(0.0, float(actor.stamina) - work_cost)
-				_yield_resource(task)
-				_set_message("%s continua coletando %s. Estamina: %d/%d." % [actor.name, task, int(actor.stamina), int(actor.max_stamina)])
+				_yield_resource(task, target)
+				_set_message("%s coletou %s e está procurando o próximo ponto. Estamina: %d/%d." % [str(actor.name), task, int(actor.stamina), int(actor.max_stamina)])
 
 func _draw() -> void:
 	var screen_center: Vector2 = get_viewport_rect().size / 2.0
@@ -972,17 +975,25 @@ func _assign_collection(kind: String) -> void:
 	collection_panel.visible = false
 	_set_message("%s vai coletar %s." % [characters[controlled_id].name, kind])
 
-func _yield_resource(kind: String) -> void:
-	# A coleta de alimentos também encontra ervas e água potável.
+func _yield_resource(kind: String, target: Vector2 = Vector2.ZERO) -> void:
+	# Cada ponto é consumido fisicamente do mapa após a coleta.
 	if kind == "madeira":
 		wood += 3
+		if target != Vector2.ZERO:
+			trees.erase(target)
 	elif kind == "pedra":
 		stone += 2
+		if target != Vector2.ZERO:
+			rocks.erase(target)
 	else:
 		food += 2
 		moon_herb += 1
 		clean_water += 1
-	status_label.text = _status_text()
+		if target != Vector2.ZERO:
+			bushes.erase(target)
+	if status_label != null:
+		status_label.text = _status_text()
+	queue_redraw()
 
 func _open_formula_notebook() -> void:
 	var formula_state := "DESCONHECIDA"
