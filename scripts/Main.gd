@@ -502,7 +502,10 @@ func _status_text() -> String:
 	var stamina_text := ""
 	if not c.is_empty():
 		stamina_text = "\nEstamina %d/%d  •  %s" % [int(c.stamina), int(c.max_stamina), "Beyonder" if c.beyonder else "Humano"]
-	return "Dia %d  •  %02d:00  •  Sobreviventes %d\nMadeira %d   Comida %d   Pedra %d%s\nSucata %d   Cristal %d\nEstoque %d/%d  •  Erva %d  •  Água %d  •  Essência %d\nFragmentos: %d  •  Evidências: %d\nDigestão: %d%%  •  Controle: %d%%" % [day, int(hour), characters.size(), wood, food, stone, stamina_text, scrap, crystal, _stored_total(), _storage_capacity(), moon_herb, clean_water, creature_essence, spiritual_fragments, investigation_evidence, int(seer_acting), int(100.0 - loss_of_control)]
+	var disguise_text := ""
+	if active_disguise != "":
+		disguise_text = "\nIdentidade: %s  •  Suspeita: %d%%" % [active_disguise, int(disguise_suspicion)]
+	return ("Dia %d  •  %02d:00  •  Sobreviventes %d\nMadeira %d   Comida %d   Pedra %d%s\nSucata %d   Cristal %d\nEstoque %d/%d  •  Erva %d  •  Água %d  •  Essência %d\nFragmentos: %d  •  Evidências: %d\nDigestão: %d%%  •  Controle: %d%%" % [day, int(hour), characters.size(), wood, food, stone, stamina_text, scrap, crystal, _stored_total(), _storage_capacity(), moon_herb, clean_water, creature_essence, spiritual_fragments, investigation_evidence, int(seer_acting), int(100.0 - loss_of_control)]) + disguise_text
 
 func _process(delta: float) -> void:
 	if control_mode and controlled_id >= 0:
@@ -849,10 +852,15 @@ func _draw_characters() -> void:
 		var walk_bob: float = sin(anim_phase) * 1.8 if bool(c.get("moving", false)) else 0.0
 		var body_pos := p + Vector2(0, walk_bob)
 		var outfit_color: Color = c.color
+		var body_offset := Vector2(-6, -7)
+		var body_size := Vector2(12, 17)
 		if int(c.get("id", -1)) == controlled_id and active_disguise != "":
 			outfit_color = active_disguise_color
-		draw_rect(Rect2(body_pos + Vector2(-6, -7), Vector2(12, 17)), outfit_color)
-		draw_rect(Rect2(body_pos + Vector2(-6, -7), Vector2(12, 4)), outfit_color.darkened(0.28))
+			if body_alteration_active:
+				body_offset = Vector2(-7, -9)
+				body_size = Vector2(14, 20)
+		draw_rect(Rect2(body_pos + body_offset, body_size), outfit_color)
+		draw_rect(Rect2(body_pos + body_offset, Vector2(body_size.x, 4)), outfit_color.darkened(0.28))
 		var leg_swing: float = sin(anim_phase) * 3.0 if bool(c.get("moving", false)) else 0.0
 		draw_line(body_pos + Vector2(-3, 8), body_pos + Vector2(-4 - leg_swing, 16), Color("#332c27"), 3.0)
 		draw_line(body_pos + Vector2(3, 8), body_pos + Vector2(4 + leg_swing, 16), Color("#332c27"), 3.0)
@@ -2190,3 +2198,5 @@ func _set_message(value: String) -> void:
 	var label = ui.get_node_or_null("Message") if ui else null
 	if label:
 		label.text = value
+	if status_label != null:
+		status_label.text = _status_text()
