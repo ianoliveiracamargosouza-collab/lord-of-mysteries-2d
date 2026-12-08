@@ -200,8 +200,7 @@ func _process(delta: float) -> void:
 			actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 4.0 * delta)
 		actor.pos.x = clamp(actor.pos.x, 32.0, WORLD_W - 32.0)
 		actor.pos.y = clamp(actor.pos.y, 32.0, WORLD_H - 32.0)
-	else:
-		_auto_work(delta)
+	_auto_work(delta)
 	message_time = max(0.0, message_time - delta)
 	status_label.text = _status_text()
 	var message_label = ui.get_node_or_null("Message")
@@ -313,12 +312,31 @@ func _draw_trees() -> void:
 
 func _draw_buildings() -> void:
 	for b in buildings:
-		var r := Rect2(b.pos - b.size/2.0,b.size)
-		draw_rect(r,b.color)
-		draw_rect(r,Color(0.12,0.10,0.09),false,3)
-		draw_rect(Rect2(r.position+Vector2(8,8),Vector2(r.size.x-16,8)),Color(0.48,0.34,0.23))
-		draw_rect(Rect2(r.position+r.size/2.0-Vector2(8,2),Vector2(16,18)),Color(0.12,0.10,0.09))
-		draw_string(ThemeDB.fallback_font,r.position+Vector2(5,-5),str(b.kind),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.96,0.88,0.70))
+		var r := Rect2(b.pos - b.size * 0.5, b.size)
+		if str(b.kind) == "Plantação":
+			draw_rect(r, Color("#4b3928"))
+			for row in range(3):
+				var y: float = r.position.y + 10 + row * 13
+				draw_line(Vector2(r.position.x + 7, y), Vector2(r.end.x - 7, y), Color("#8c6940"), 3.0)
+				for col in range(4):
+					draw_circle(Vector2(r.position.x + 15 + col * 15, y - 3), 3.0, Color("#77934c"))
+		else:
+			draw_rect(Rect2(r.position + Vector2(3, 7), r.size), Color("#121811", 0.45))
+			draw_rect(r, b.color)
+			draw_rect(r, Color("#171a16"), false, 3.0)
+			var roof := PackedVector2Array([Vector2(r.position.x - 5, r.position.y + 12), Vector2(r.position.x + r.size.x * 0.5, r.position.y - 13), Vector2(r.end.x + 5, r.position.y + 12)])
+			draw_colored_polygon(roof, Color("#69452f") if str(b.kind) != "Laboratório" else Color("#373c50"))
+			draw_line(roof[0], roof[1], Color("#a17a4d"), 2.0)
+			draw_line(roof[1], roof[2], Color("#a17a4d"), 2.0)
+			if str(b.kind) == "Laboratório":
+				draw_rect(Rect2(r.position + Vector2(10, 18), Vector2(15, 17)), Color("#80b8b0"))
+				draw_rect(Rect2(r.position + Vector2(34, 18), Vector2(15, 17)), Color("#80b8b0"))
+				draw_circle(r.position + Vector2(r.size.x * 0.5, r.size.y - 10), 5.0, Color("#b77b42"))
+			else:
+				draw_rect(Rect2(r.position + Vector2(9, 23), Vector2(13, 13)), Color("#a7b7a0"))
+				draw_rect(Rect2(r.position + Vector2(r.size.x - 22, 23), Vector2(13, 13)), Color("#a7b7a0"))
+				draw_rect(Rect2(r.position + Vector2(r.size.x * 0.5 - 7, r.size.y - 23), Vector2(14, 23)), Color("#35271f"))
+		draw_string(ThemeDB.fallback_font, r.position + Vector2(3, -17), str(b.kind), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#f0dfbd"))
 
 func _draw_characters() -> void:
 	for c in characters:
@@ -507,6 +525,10 @@ func _handle_world_click(p: Vector2) -> void:
 func _can_place_building(center: Vector2, size: Vector2) -> bool:
 	var candidate := Rect2(center - size * 0.5, size).grow(-3.0)
 	if candidate.position.x < 32 or candidate.position.y < 32 or candidate.end.x > WORLD_W - 32 or candidate.end.y > WORLD_H - 32:
+		return false
+	var river_row: float = 6.0 + sin((center.x / TILE) * 0.22) * 1.7
+	var river_area := Rect2(candidate.position.x, river_row * TILE - 5.0, candidate.size.x, TILE * 2.0 + 10.0)
+	if candidate.intersects(river_area):
 		return false
 	for building in buildings:
 		var occupied := Rect2(building.pos - building.size * 0.5, building.size).grow(4.0)
