@@ -755,6 +755,14 @@ func _draw_characters() -> void:
 		var leg_swing: float = sin(anim_phase) * 3.0 if bool(c.get("moving", false)) else 0.0
 		draw_line(body_pos + Vector2(-3, 8), body_pos + Vector2(-4 - leg_swing, 16), Color("#332c27"), 3.0)
 		draw_line(body_pos + Vector2(3, 8), body_pos + Vector2(4 + leg_swing, 16), Color("#332c27"), 3.0)
+		if c == characters[controlled_id] and intuition_indicator != null and intuition_indicator.visible and not creature_defeated:
+			var to_enemy: Vector2 = (creature_pos - p).normalized()
+			var arrow_center: Vector2 = body_pos + to_enemy * 27.0
+			var arrow_side: Vector2 = Vector2(-to_enemy.y, to_enemy.x)
+			var arrow_tip: Vector2 = arrow_center + to_enemy * 9.0
+			var arrow_base: Vector2 = arrow_center - to_enemy * 6.0
+			draw_colored_polygon(PackedVector2Array([arrow_tip, arrow_base + arrow_side * 6.0, arrow_base - arrow_side * 6.0]), Color("#f0c66e"))
+			draw_line(arrow_center - to_enemy * 8.0, arrow_center + to_enemy * 3.0, Color("#3a2a16"), 2.0)
 		draw_circle(body_pos + Vector2(0, -10), 6, Color("#c49a78"))
 		var facing: Vector2 = c.get("facing", Vector2(1,0)).normalized()
 		var hand_start: Vector2 = body_pos + facing * 5.0 + Vector2(0, -2)
