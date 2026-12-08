@@ -81,6 +81,22 @@ func _create_ui() -> void:
 	info.add_theme_color_override("font_color", Color(0.91,0.84,0.68))
 	ui.add_child(info)
 
+	var zoom_panel := PanelContainer.new()
+	zoom_panel.position = Vector2(850, 12)
+	ui.add_child(zoom_panel)
+	var zoom_buttons := HBoxContainer.new()
+	zoom_panel.add_child(zoom_buttons)
+	var zoom_out_button := Button.new()
+	zoom_out_button.text = "−"
+	zoom_out_button.custom_minimum_size = Vector2(42, 40)
+	zoom_out_button.pressed.connect(_zoom_out)
+	zoom_buttons.add_child(zoom_out_button)
+	var zoom_in_button := Button.new()
+	zoom_in_button.text = "+"
+	zoom_in_button.custom_minimum_size = Vector2(42, 40)
+	zoom_in_button.pressed.connect(_zoom_in)
+	zoom_buttons.add_child(zoom_in_button)
+
 	var bottom := PanelContainer.new()
 	bottom.anchor_left = 0.5
 	bottom.anchor_right = 0.5
@@ -298,6 +314,14 @@ func _draw_characters() -> void:
 		var current_task: String = str(c.get("task", ""))
 		if current_task != "":
 			draw_string(ThemeDB.fallback_font, p + Vector2(-22, 27), "→ " + current_task, HORIZONTAL_ALIGNMENT_CENTER, 60, 9, Color("#e6d49a"))
+
+func _zoom_in() -> void:
+	zoom_level = min(1.5, zoom_level + 0.1)
+	queue_redraw()
+
+func _zoom_out() -> void:
+	zoom_level = max(0.75, zoom_level - 0.1)
+	queue_redraw()
 
 func _toggle_control() -> void:
 	control_mode = not control_mode
