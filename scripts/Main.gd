@@ -153,6 +153,8 @@ func _status_text() -> String:
 	return "Dia %d  •  %02d:00\nMadeira %d   Comida %d   Pedra %d" % [day, int(hour), wood, food, stone]
 
 func _process(delta: float) -> void:
+	if control_mode and controlled_id >= 0:
+		camera_pos = camera_pos.lerp(characters[controlled_id].pos, min(1.0, delta * 4.0))
 	hour += delta * 0.18
 	if hour >= 24.0:
 		hour -= 24.0
@@ -203,7 +205,8 @@ func _auto_work(delta: float) -> void:
 			_complete_collection(i, task, target)
 
 func _draw() -> void:
-	draw_set_transform(get_viewport_rect().size / 2.0 - camera_pos, 0.0, Vector2.ONE)
+	var screen_center: Vector2 = get_viewport_rect().size / 2.0
+	draw_set_transform(screen_center - camera_pos * zoom_level, 0.0, Vector2.ONE * zoom_level)
 	_draw_world()
 	_draw_trees()
 	_draw_buildings()
@@ -211,31 +214,64 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_world() -> void:
-	draw_rect(Rect2(0,0,WORLD_W,WORLD_H), Color(0.16,0.22,0.17))
+	draw_rect(Rect2(0, 0, WORLD_W, WORLD_H), Color("#17251b"))
+	var grass: Array[Color] = [Color("#243b28"), Color("#293f2c"), Color("#203625"), Color("#2d432e"), Color("#263a29")]
 	for y in range(MAP_H):
 		for x in range(MAP_W):
-			var p := Vector2(x*TILE,y*TILE)
-			var n := (x*7+y*13)%5
-			var c: Color = [Color(0.20,0.29,0.20),Color(0.22,0.31,0.22),Color(0.18,0.27,0.19),Color(0.24,0.30,0.21),Color(0.19,0.28,0.20)][n]
-			draw_rect(Rect2(p,Vector2(TILE-1,TILE-1)),c)
-	for x in range(0, MAP_W):
-		var river_y := 6 + int(sin(float(x)*0.22)*2.0)
-		draw_rect(Rect2(x*TILE,river_y*TILE,TILE,TILE*2),Color(0.12,0.25,0.34))
-	# clearing around the first shelter
-	draw_rect(Rect2(560,390,320,300),Color(0.30,0.31,0.23,0.45))
-	draw_rect(Rect2(0,0,WORLD_W,WORLD_H),Color(0.03,0.04,0.05,0.12),false,5.0)
+			var tile_pos := Vector2(x * TILE, y * TILE)
+			var variant: int = posmod(x * 37 + y * 19 + x * y * 3, grass.size())
+			draw_rect(Rect2(tile_pos, Vector2(TILE, TILE)), grass[variant])
+			var sx: float = float(posmod(x * 13 + y * 7, 23) + 4)
+			var sy: float = float(posmod(x * 5 + y * 17, 21) + 5)
+			draw_rect(Rect2(tile_pos + Vector2(sx, sy), Vector2(2, 2)), Color("#526345", 0.55))
+			if posmod(x * 11 + y * 23, 9) == 0:
+				draw_line(tile_pos + Vector2(8, 25), tile_pos + Vector2(11, 19), Color("#65744a", 0.8), 2.0)
+	# Clareira irregular do primeiro abrigo.
+	var clearing := PackedVector2Array([Vector2(540, 420), Vector2(610, 390), Vector2(790, 402), Vector2(870, 470), Vector2(860, 650), Vector2(770, 690), Vector2(570, 670), Vector2(520, 570)])
+	draw_colored_polygon(clearing, Color("#596044", 0.38))
+	# Trilha de terra que liga o abrigo à margem.
+	draw_line(Vector2(748, 560), Vector2(700, 470), Color("#594b32"), 25.0)
+	draw_line(Vector2(700, 470), Vector2(650, 390), Color("#594b32"), 21.0)
+	draw_line(Vector2(748, 560), Vector2(700, 470), Color("#8b7650", 0.55), 2.0)
+	# Rio sinuoso com margens, reflexos e pedras.
+	for x in range(MAP_W):
+		var river_y: float = 6.0 + sin(float(x) * 0.22) * 1.7
+		var water := Rect2(x * TILE, river_y * TILE, TILE + 1, TILE * 2.0)
+		draw_rect(Rect2(water.position + Vector2(-2, -5), water.size + Vector2(4, 10)), Color("#8b8054"))
+		draw_rect(water, Color("#244e61"))
+		draw_line(water.position + Vector2(2, 13), water.position + Vector2(27, 13), Color("#5e8990", 0.55), 2.0)
+		if posmod(x, 4) == 0:
+			draw_circle(water.position + Vector2(15, 42), 3.0, Color("#a1b4a0", 0.65))
+	# Ponte de madeira cruzando o rio.
+	draw_rect(Rect2(700, 145, 18, 58), Color("#493b2a"))
+	for plank in range(6):
+		draw_line(Vector2(700, 147 + plank * 10), Vector2(718, 147 + plank * 10), Color("#a18455"), 2.0)
+	draw_line(Vector2(697, 145), Vector2(697, 203), Color("#30291f"), 3.0)
+	draw_line(Vector2(721, 145), Vector2(721, 203), Color("#30291f"), 3.0)
+	# Contorno do território.
+	draw_rect(Rect2(0, 0, WORLD_W, WORLD_H), Color("#101812"), false, 6.0)
 
 func _draw_trees() -> void:
 	for p in trees:
-		draw_rect(Rect2(p+Vector2(-5,2),Vector2(10,14)),Color(0.25,0.17,0.12))
-		draw_circle(p+Vector2(0,-5),13,Color(0.10,0.22,0.13))
-		draw_circle(p+Vector2(-6,-8),8,Color(0.14,0.28,0.16))
+		draw_circle(p + Vector2(2, 11), 9.0, Color("#101812", 0.42))
+		draw_rect(Rect2(p + Vector2(-4, 0), Vector2(8, 19)), Color("#60452d"))
+		draw_rect(Rect2(p + Vector2(-2, 4), Vector2(3, 12)), Color("#8b6840"))
+		draw_circle(p + Vector2(0, -8), 16, Color("#14291b"))
+		draw_circle(p + Vector2(-8, -10), 10, Color("#315438"))
+		draw_circle(p + Vector2(7, -15), 10, Color("#3b6040"))
+		draw_circle(p + Vector2(2, -2), 9, Color("#27482f"))
+		draw_rect(Rect2(p + Vector2(-10, -14), Vector2(4, 3)), Color("#66804b"))
 	for p in rocks:
-		draw_circle(p,9,Color(0.38,0.39,0.35))
-		draw_circle(p+Vector2(-3,-3),4,Color(0.52,0.52,0.46))
+		draw_circle(p + Vector2(2, 6), 8.0, Color("#101812", 0.4))
+		draw_colored_polygon(PackedVector2Array([p + Vector2(-11, 3), p + Vector2(-7, -7), p + Vector2(2, -11), p + Vector2(11, -4), p + Vector2(10, 6), p + Vector2(-4, 9)]), Color("#59615b"))
+		draw_line(p + Vector2(-6, -4), p + Vector2(1, -8), Color("#89918a"), 2.0)
+		draw_line(p + Vector2(2, 0), p + Vector2(7, -3), Color("#343d38"), 2.0)
 	for p in bushes:
-		draw_circle(p,10,Color(0.25,0.34,0.15))
-		draw_circle(p+Vector2(-4,-3),5,Color(0.42,0.48,0.20))
+		draw_circle(p + Vector2(2, 6), 7.0, Color("#101812", 0.35))
+		draw_circle(p, 10, Color("#304c29"))
+		draw_circle(p + Vector2(-5, -3), 6, Color("#4f6931"))
+		draw_circle(p + Vector2(5, -4), 6, Color("#62763a"))
+		draw_circle(p + Vector2(1, 2), 4, Color("#9b7542"))
 
 func _draw_buildings() -> void:
 	for b in buildings:
@@ -249,12 +285,19 @@ func _draw_buildings() -> void:
 func _draw_characters() -> void:
 	for c in characters:
 		var p: Vector2 = c.pos
-		draw_circle(p+Vector2(0,5),9,Color(0.05,0.06,0.05,0.55))
-		draw_rect(Rect2(p+Vector2(-6,-7),Vector2(12,17)),c.color)
-		draw_circle(p+Vector2(0,-10),6,Color(0.77,0.62,0.48))
+		draw_circle(p + Vector2(1, 8), 7.0, Color("#0b100d", 0.55))
+		draw_rect(Rect2(p + Vector2(-6, -7), Vector2(12, 17)), c.color)
+		draw_rect(Rect2(p + Vector2(-6, -7), Vector2(12, 4)), c.color.darkened(0.28))
+		draw_rect(Rect2(p + Vector2(-4, 1), Vector2(3, 8)), Color("#332c27"))
+		draw_rect(Rect2(p + Vector2(2, 1), Vector2(3, 8)), Color("#332c27"))
+		draw_circle(p + Vector2(0, -10), 6, Color("#c49a78"))
+		draw_rect(Rect2(p + Vector2(-6, -15), Vector2(12, 4)), Color("#302b29"))
 		if c.id == controlled_id:
-			draw_arc(p,17,0,TAU,32,Color(1.0,0.83,0.36),2.5)
-		draw_string(ThemeDB.fallback_font,p+Vector2(-23,-23),str(c.name),HORIZONTAL_ALIGNMENT_CENTER,48,11,Color(1,1,1))
+			draw_arc(p, 18, 0, TAU, 32, Color("#f2c96c"), 2.5)
+		draw_string(ThemeDB.fallback_font, p + Vector2(-25, -24), str(c.name), HORIZONTAL_ALIGNMENT_CENTER, 52, 11, Color("#f1e9d6"))
+		var current_task: String = str(c.get("task", ""))
+		if current_task != "":
+			draw_string(ThemeDB.fallback_font, p + Vector2(-22, 27), "→ " + current_task, HORIZONTAL_ALIGNMENT_CENTER, 60, 9, Color("#e6d49a"))
 
 func _toggle_control() -> void:
 	control_mode = not control_mode
@@ -274,7 +317,25 @@ func _cycle_build() -> void:
 
 func _gather() -> void:
 	collection_panel.visible = not collection_panel.visible
-	_set_message("Escolha o recurso para %s coletar." % characters[controlled_id].name)
+	if not collection_panel.visible:
+		return
+	var list := collection_panel.get_child(0) as VBoxContainer
+	for child_index in range(list.get_child_count() - 1, 0, -1):
+		list.get_child(child_index).queue_free()
+	var selected_name: String = str(characters[controlled_id].name)
+	var title: Label = list.get_child(0) as Label
+	title.text = "Coleta: " + selected_name
+	if controlled_id == 0:
+		_add_button(list, "Cortar madeira", func(): _assign_collection("madeira"))
+		_add_button(list, "Quebrar pedra", func(): _assign_collection("pedra"))
+		_add_button(list, "Buscar alimentos", func(): _assign_collection("comida"))
+	elif controlled_id == 1:
+		_add_button(list, "Cortar madeira", func(): _assign_collection("madeira"))
+		_add_button(list, "Buscar alimentos", func(): _assign_collection("comida"))
+	else:
+		_add_button(list, "Cortar madeira", func(): _assign_collection("madeira"))
+		_add_button(list, "Quebrar pedra", func(): _assign_collection("pedra"))
+	_set_message("Escolha o trabalho disponível para %s." % selected_name)
 
 func _nodes_for(kind: String) -> Array[Vector2]:
 	if kind == "madeira":
@@ -284,8 +345,11 @@ func _nodes_for(kind: String) -> Array[Vector2]:
 	return bushes
 
 func _assign_collection(kind: String) -> void:
+	if controlled_id == 1 and kind == "pedra":
+		_set_message("Marta é coletora de madeira e alimentos.")
+		return
 	if controlled_id == 2 and kind == "comida":
-		_set_message("Jonas é construtor; atribua a ele madeira ou pedra.")
+		_set_message("Jonas é construtor e coleta materiais de construção.")
 		return
 	if _nodes_for(kind).is_empty():
 		_set_message("Não há recursos desse tipo no mapa.")
@@ -348,8 +412,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_E:
 			_gather()
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var world_pos: Vector2 = (event.position - get_viewport_rect().size/2.0) / zoom_level + camera_pos
+		var world_pos: Vector2 = (event.position - get_viewport_rect().size / 2.0) / zoom_level + camera_pos
 		_handle_world_click(world_pos)
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+		zoom_level = min(1.5, zoom_level + 0.1)
+		queue_redraw()
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		zoom_level = max(0.75, zoom_level - 0.1)
+		queue_redraw()
 
 func _handle_world_click(p: Vector2) -> void:
 	for i in range(characters.size()):
