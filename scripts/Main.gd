@@ -51,7 +51,7 @@ var creature_defeated := false
 var creature_attack_cooldown := 0.0
 var creature_attack_damage := 8
 var creature_attack_range := 38.0
-var creature_aggro_range := 340.0
+var creature_aggro_range := 460.0
 var creature_move_speed := 68.0
 var player_attack_cooldown := 0.0
 var beyonder_panel: PanelContainer
