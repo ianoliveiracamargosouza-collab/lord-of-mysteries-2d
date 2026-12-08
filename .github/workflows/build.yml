@@ -27,6 +27,14 @@ jobs:
       - name: Install Android export packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.1"
 
+      - name: Install Android Gradle build template
+        run: |
+          wget -q https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz -O /tmp/godot-templates.tpz
+          mkdir -p /tmp/godot-templates
+          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
+          mkdir -p android/build
+          unzip -q /tmp/godot-templates/templates/android_source.zip -d android/build
+
       - name: Export Android
         uses: firebelley/godot-export@v8.0.0
         with:
