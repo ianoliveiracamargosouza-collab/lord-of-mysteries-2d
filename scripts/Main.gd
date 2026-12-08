@@ -5,6 +5,8 @@ const MAP_W := 128
 const MAP_H := 96
 const WORLD_W := MAP_W * TILE
 const WORLD_H := MAP_H * TILE
+const TERRAIN_ATLAS: Texture2D = preload("res://assets/textures/terrain_atlas.svg")
+const WORLD_PROPS: Texture2D = preload("res://assets/textures/world_props.svg")
 
 var camera_pos := Vector2(704, 480)
 var current_region := 0
@@ -38,6 +40,9 @@ var joystick_value := Vector2.ZERO
 var message := "Encontre recursos e transforme o abrigo em uma base."
 var message_time := 6.0
 var characters: Array[Dictionary] = []
+var world_npcs: Array[Dictionary] = []
+var social_panel: PanelContainer
+var social_npc_index := -1
 var buildings: Array[Dictionary] = []
 var trees: Array[Vector2] = []
 var rocks: Array[Vector2] = []
@@ -91,6 +96,7 @@ func _ready() -> void:
 	_generate_world()
 	_reveal_fog()
 	spiritual_clues = [Vector2(740, 520), Vector2(500, 310), Vector2(980, 420), Vector2(1180, 720), Vector2(420, 780), Vector2(1850, 1160), Vector2(2780, 2040), Vector2(3450, 2700)]
+	_initialize_world_npcs()
 	_create_ui()
 	queue_redraw()
 
@@ -208,6 +214,7 @@ func _create_ui() -> void:
 	_add_button(actions, "Caderno", _open_formula_notebook)
 	_add_button(actions, "Beyonder", _toggle_beyonder_panel)
 	_add_button(actions, "Atacar", _attack_creature)
+	_add_button(actions, "Pessoas", _toggle_social_panel)
 	skill_action_bar = HBoxContainer.new()
 	skill_action_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	skill_action_bar.add_theme_constant_override("separation", 4)
@@ -245,6 +252,12 @@ func _create_ui() -> void:
 	beyonder_panel.visible = false
 	ui.add_child(beyonder_panel)
 	_build_beyonder_panel()
+
+	social_panel = PanelContainer.new()
+	social_panel.position = Vector2(250, 100)
+	social_panel.custom_minimum_size = Vector2(360, 0)
+	social_panel.visible = false
+	ui.add_child(social_panel)
 
 	collection_panel = PanelContainer.new()
 	collection_panel.position = Vector2(18, 82)
@@ -380,7 +393,7 @@ func _status_text() -> String:
 	var stamina_text := ""
 	if not c.is_empty():
 		stamina_text = "\nEstamina %d/%d  •  %s" % [int(c.stamina), int(c.max_stamina), "Beyonder" if c.beyonder else "Humano"]
-	return "Dia %d  •  %02d:00\nMadeira %d   Comida %d   Pedra %d%s\nSucata %d   Cristal %d\nEstoque %d/%d  •  Erva %d  •  Água %d  •  Essência %d\nFragmentos: %d  •  Evidências: %d\nDigestão: %d%%  •  Controle: %d%%" % [day, int(hour), wood, food, stone, stamina_text, scrap, crystal, _stored_total(), _storage_capacity(), moon_herb, clean_water, creature_essence, spiritual_fragments, investigation_evidence, int(seer_acting), int(100.0 - loss_of_control)]
+	return "Dia %d  •  %02d:00  •  Sobreviventes %d\nMadeira %d   Comida %d   Pedra %d%s\nSucata %d   Cristal %d\nEstoque %d/%d  •  Erva %d  •  Água %d  •  Essência %d\nFragmentos: %d  •  Evidências: %d\nDigestão: %d%%  •  Controle: %d%%" % [day, int(hour), characters.size(), wood, food, stone, stamina_text, scrap, crystal, _stored_total(), _storage_capacity(), moon_herb, clean_water, creature_essence, spiritual_fragments, investigation_evidence, int(seer_acting), int(100.0 - loss_of_control)]
 
 func _process(delta: float) -> void:
 	if control_mode and controlled_id >= 0:
@@ -542,6 +555,7 @@ func _draw() -> void:
 	_draw_landmarks()
 	_draw_buildings()
 	_draw_characters()
+	_draw_world_npcs()
 	_draw_spiritual_clues()
 	_draw_region_exit()
 	_draw_creature()
@@ -561,12 +575,8 @@ func _draw_world() -> void:
 		for x in range(min_x, max_x + 1):
 			var tile_pos := Vector2(x * TILE, y * TILE)
 			var variant: int = posmod(x * 37 + y * 19 + x * y * 3, grass.size())
-			var ground_color: Color = grass[variant]
-			if current_region == 1:
-				ground_color = Color("#3b3829") if variant % 2 == 0 else Color("#46402e")
-			elif current_region == 2:
-				ground_color = Color("#292f36") if variant % 2 == 0 else Color("#343b43")
-			draw_rect(Rect2(tile_pos, Vector2(TILE, TILE)), ground_color)
+			var atlas_x: float = float(current_region * 96 + posmod(variant, 3) * 32)
+			draw_texture_rect_region(TERRAIN_ATLAS, Rect2(tile_pos, Vector2(TILE, TILE)), Rect2(atlas_x, 0, TILE, TILE))
 			if current_region == 2 and posmod(x * 7 + y * 11, 17) == 0:
 				draw_circle(tile_pos + Vector2(16, 16), 3.0, Color("#7e9b9a", 0.45))
 				draw_line(tile_pos + Vector2(3, 27), tile_pos + Vector2(14, 19), Color("#111a20", 0.7), 2.0)
@@ -611,35 +621,15 @@ func _draw_trees() -> void:
 	for p in trees:
 		if not visible_rect.has_point(p):
 			continue
-		draw_circle(p + Vector2(2, 11), 9.0, Color("#101812", 0.42))
-		draw_rect(Rect2(p + Vector2(-4, 0), Vector2(8, 19)), Color("#60452d"))
-		draw_rect(Rect2(p + Vector2(-2, 4), Vector2(3, 12)), Color("#8b6840"))
-		draw_circle(p + Vector2(0, -8), 16, Color("#14291b"))
-		draw_circle(p + Vector2(-8, -10), 10, Color("#315438"))
-		draw_circle(p + Vector2(7, -15), 10, Color("#3b6040"))
-		draw_circle(p + Vector2(2, -2), 9, Color("#27482f"))
-		draw_rect(Rect2(p + Vector2(-10, -14), Vector2(4, 3)), Color("#66804b"))
+		draw_texture_rect_region(WORLD_PROPS, Rect2(p + Vector2(-16, -25), Vector2(32, 48)), Rect2(0, 0, 32, 48))
 	for p in rocks:
 		if not visible_rect.has_point(p):
 			continue
-		draw_circle(p + Vector2(2, 6), 8.0, Color("#101812", 0.4))
-		draw_colored_polygon(PackedVector2Array([p + Vector2(-11, 3), p + Vector2(-7, -7), p + Vector2(2, -11), p + Vector2(11, -4), p + Vector2(10, 6), p + Vector2(-4, 9)]), Color("#59615b"))
-		draw_line(p + Vector2(-6, -4), p + Vector2(1, -8), Color("#89918a"), 2.0)
-		draw_line(p + Vector2(2, 0), p + Vector2(7, -3), Color("#343d38"), 2.0)
+		draw_texture_rect_region(WORLD_PROPS, Rect2(p + Vector2(-16, -16), Vector2(32, 32)), Rect2(32, 0, 32, 32))
 	for p in bushes:
 		if not visible_rect.has_point(p):
 			continue
-		draw_circle(p + Vector2(2, 6), 7.0, Color("#101812", 0.35))
-		if current_region == 2:
-			draw_circle(p, 10, Color("#344a48"))
-			draw_circle(p + Vector2(-5, -3), 6, Color("#71958a"))
-			draw_circle(p + Vector2(5, -4), 6, Color("#8bb0a0"))
-			draw_circle(p + Vector2(1, 2), 3, Color("#c2d8a1"))
-		else:
-			draw_circle(p, 10, Color("#304c29"))
-			draw_circle(p + Vector2(-5, -3), 6, Color("#4f6931"))
-			draw_circle(p + Vector2(5, -4), 6, Color("#62763a"))
-			draw_circle(p + Vector2(1, 2), 4, Color("#9b7542"))
+		draw_texture_rect_region(WORLD_PROPS, Rect2(p + Vector2(-16, -16), Vector2(32, 32)), Rect2(64, 0, 32, 32))
 	for p in scrap_nodes:
 		if not visible_rect.has_point(p):
 			continue
@@ -1486,7 +1476,164 @@ func _unhandled_input(event: InputEvent) -> void:
 		zoom_level = max(0.75, zoom_level - 0.1)
 		queue_redraw()
 
+func _initialize_world_npcs() -> void:
+	world_npcs = [
+		{"name":"Elias", "region":0, "pos":Vector2(930, 690), "role":"Recruta", "color":Color("#6e8291"), "dialogue":"Sou um lenhador de Tingen. Perdi meu grupo na floresta. Posso ajudar a reconstruir o abrigo se houver comida e ferramentas." ,"recruited":false},
+		{"name":"Nara", "region":1, "pos":Vector2(1180, 850), "role":"Comerciante", "color":Color("#b18b55"), "dialogue":"Viajo entre os povoados recolhendo materiais. Troco suprimentos por sucata e cristais." ,"recruited":false},
+		{"name":"Alda", "region":1, "pos":Vector2(1660, 1220), "role":"Recruta", "color":Color("#8c718d"), "dialogue":"Conheço os caminhos da vila e sei identificar ervas. Não vou me juntar a qualquer grupo: preciso ver que vocês conseguem sobreviver." ,"recruited":false}
+	]
+
+func _draw_world_npcs() -> void:
+	for npc in world_npcs:
+		if int(npc.get("region", 0)) != current_region or bool(npc.get("recruited", false)):
+			continue
+		var p: Vector2 = npc.pos
+		var cloth: Color = npc.color
+		draw_circle(p + Vector2(1, 8), 8.0, Color("#0b100d", 0.5))
+		draw_rect(Rect2(p + Vector2(-6, -7), Vector2(12, 17)), cloth)
+		draw_rect(Rect2(p + Vector2(-6, -7), Vector2(12, 4)), cloth.darkened(0.35))
+		draw_rect(Rect2(p + Vector2(-4, 7), Vector2(3, 9)), Color("#332b28"))
+		draw_rect(Rect2(p + Vector2(2, 7), Vector2(3, 9)), Color("#332b28"))
+		draw_circle(p + Vector2(0, -11), 6.0, Color("#c49a78"))
+		draw_rect(Rect2(p + Vector2(-7, -18), Vector2(14, 4)), Color("#332d2b"))
+		draw_string(ThemeDB.fallback_font, p + Vector2(-62, -28), str(npc.name), HORIZONTAL_ALIGNMENT_CENTER, 124, 11, Color("#f1e9d6"))
+		draw_string(ThemeDB.fallback_font, p + Vector2(-62, 31), "FALAR", HORIZONTAL_ALIGNMENT_CENTER, 124, 9, Color("#e7cb83"))
+
+func _toggle_social_panel() -> void:
+	if social_panel == null:
+		return
+	social_panel.visible = not social_panel.visible
+	if social_panel.visible:
+		var content := VBoxContainer.new()
+		for child in social_panel.get_children():
+			social_panel.remove_child(child)
+			child.queue_free()
+		social_panel.add_child(content)
+		var heading := Label.new()
+		heading.text = "PESSOAS E CONTATOS"
+		content.add_child(heading)
+		var found := false
+		for i in range(world_npcs.size()):
+			var npc: Dictionary = world_npcs[i]
+			if int(npc.get("region", 0)) == current_region and not bool(npc.get("recruited", false)):
+				found = true
+				var talk := Button.new()
+				talk.text = "%s — %s" % [str(npc.name), str(npc.role)]
+				talk.pressed.connect(_open_npc_interaction.bind(i))
+				content.add_child(talk)
+		if not found:
+			var none := Label.new()
+			none.text = "Nenhum contato disponível nesta região. Explore para encontrar pessoas."
+			none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			content.add_child(none)
+		var close := Button.new()
+		close.text = "Fechar"
+		close.pressed.connect(func(): social_panel.visible = false)
+		content.add_child(close)
+
+func _open_npc_interaction(npc_index: int) -> void:
+	if npc_index < 0 or npc_index >= world_npcs.size():
+		return
+	social_npc_index = npc_index
+	var npc: Dictionary = world_npcs[npc_index]
+	social_panel.visible = true
+	for child in social_panel.get_children():
+		social_panel.remove_child(child)
+		child.queue_free()
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 5)
+	social_panel.add_child(content)
+	var heading := Label.new()
+	heading.text = "%s — %s" % [str(npc.name), str(npc.role)]
+	heading.add_theme_font_size_override("font_size", 17)
+	content.add_child(heading)
+	var dialogue := Label.new()
+	dialogue.text = str(npc.dialogue)
+	dialogue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(dialogue)
+	if str(npc.role) == "Recruta":
+		var recruit := Button.new()
+		recruit.text = "Convidar para a colônia (8 comida + 4 madeira)" if int(npc.region) == 0 else "Convidar para a colônia (8 comida + 5 sucata)"
+		recruit.pressed.connect(_recruit_world_npc.bind(npc_index))
+		content.add_child(recruit)
+	elif str(npc.role) == "Comerciante":
+		var food_trade := Button.new()
+		food_trade.text = "Trocar 4 sucatas por 6 comidas"
+		food_trade.pressed.connect(_trade_with_npc.bind("food"))
+		content.add_child(food_trade)
+		var essence_trade := Button.new()
+		essence_trade.text = "Trocar 3 cristais por 1 essência"
+		essence_trade.pressed.connect(_trade_with_npc.bind("essence"))
+		content.add_child(essence_trade)
+		var water_trade := Button.new()
+		water_trade.text = "Trocar 3 comidas por 1 água limpa"
+		water_trade.pressed.connect(_trade_with_npc.bind("water"))
+		content.add_child(water_trade)
+	var close := Button.new()
+	close.text = "Encerrar conversa"
+	close.pressed.connect(func(): social_panel.visible = false)
+	content.add_child(close)
+
+func _recruit_world_npc(npc_index: int) -> void:
+	if npc_index < 0 or npc_index >= world_npcs.size():
+		return
+	var npc: Dictionary = world_npcs[npc_index]
+	if bool(npc.get("recruited", false)):
+		return
+	var forest_recruit: bool = int(npc.region) == 0
+	var food_cost: int = 8
+	var material_cost: int = 4 if forest_recruit else 5
+	if food < food_cost or (wood < material_cost if forest_recruit else scrap < material_cost):
+		_set_message("Você precisa de %d comida e %d %s para convencer %s." % [food_cost, material_cost, "madeira" if forest_recruit else "sucata", str(npc.name)])
+		return
+	food -= food_cost
+	if forest_recruit:
+		wood -= material_cost
+	else:
+		scrap -= material_cost
+	var new_id: int = characters.size()
+	var new_character: Dictionary = {"id":new_id, "name":str(npc.name), "pos":npc.pos + Vector2(34, 0), "color":npc.color, "hp":100, "max_hp":100, "downed":false, "job":"Batedor" if str(npc.name) == "Alda" else "Lenhador", "specialties":["madeira","comida"] if str(npc.name) == "Elias" else ["comida","cristal","sucata"], "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "work_anim":0.0, "working":false, "moving":false, "facing":Vector2(1,0), "cargo":{}, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":current_region}
+	characters.append(new_character)
+	npc["recruited"] = true
+	world_npcs[npc_index] = npc
+	social_panel.visible = false
+	_set_message("%s entrou para a colônia! Agora são %d sobreviventes." % [str(npc.name), characters.size()])
+	if status_label != null:
+		status_label.text = _status_text()
+	queue_redraw()
+
+func _trade_with_npc(trade_kind: String) -> void:
+	match trade_kind:
+		"food":
+			if scrap < 4:
+				_set_message("Você precisa de 4 sucatas para esta troca.")
+				return
+			scrap -= 4
+			food += 6
+			_set_message("Nara trocou 4 sucatas por 6 comidas.")
+		"essence":
+			if crystal < 3:
+				_set_message("Você precisa de 3 cristais para esta troca.")
+				return
+			crystal -= 3
+			creature_essence += 1
+			_set_message("Nara trocou 3 cristais por 1 essência de criatura.")
+		"water":
+			if food < 3:
+				_set_message("Você precisa de 3 comidas para esta troca.")
+				return
+			food -= 3
+			clean_water += 1
+			_set_message("Nara trocou 3 comidas por 1 água limpa.")
+	if status_label != null:
+		status_label.text = _status_text()
+
 func _handle_world_click(p: Vector2) -> void:
+	for npc_index in range(world_npcs.size()):
+		var npc: Dictionary = world_npcs[npc_index]
+		if int(npc.get("region", 0)) == current_region and not bool(npc.get("recruited", false)) and npc.pos.distance_to(p) <= 28.0 and characters[controlled_id].pos.distance_to(npc.pos) <= 120.0:
+			_open_npc_interaction(npc_index)
+			return
 	for i in range(characters.size()):
 		if int(characters[i].get("region", 0)) == current_region and characters[i].pos.distance_to(p) < 22:
 			controlled_id = i
