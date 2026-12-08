@@ -81,6 +81,8 @@ var creature_aggro_range := 460.0
 var creature_move_speed := 68.0
 var player_attack_cooldown := 0.0
 var beyonder_panel: PanelContainer
+var admin_panel: PanelContainer
+var admin_sequence_option: OptionButton
 var notebook_panel: PanelContainer
 var notebook_body: Label
 var skill_action_bar: HBoxContainer
@@ -249,6 +251,11 @@ func _create_ui() -> void:
 	next_region_button.custom_minimum_size = Vector2(38, 40)
 	next_region_button.pressed.connect(_cycle_character.bind(1))
 	zoom_buttons.add_child(next_region_button)
+	var admin_button := Button.new()
+	admin_button.text = "ADMIN"
+	admin_button.custom_minimum_size = Vector2(76, 40)
+	admin_button.pressed.connect(_toggle_admin_panel)
+	zoom_buttons.add_child(admin_button)
 
 	var bottom := PanelContainer.new()
 	bottom.anchor_left = 0.5
@@ -312,6 +319,7 @@ func _create_ui() -> void:
 	beyonder_panel.visible = false
 	ui.add_child(beyonder_panel)
 	_build_beyonder_panel()
+	_create_admin_panel()
 
 	social_panel = PanelContainer.new()
 	social_panel.position = Vector2(250, 100)
@@ -368,6 +376,167 @@ func _add_button(parent: Control, title: String, callback: Callable) -> void:
 	b.custom_minimum_size = Vector2(84, 38)
 	b.pressed.connect(callback)
 	parent.add_child(b)
+
+func _create_admin_panel() -> void:
+	admin_panel = PanelContainer.new()
+	admin_panel.position = Vector2(220, 70)
+	admin_panel.custom_minimum_size = Vector2(430, 0)
+	admin_panel.visible = false
+	admin_panel.z_index = 20
+	ui.add_child(admin_panel)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 7)
+	admin_panel.add_child(layout)
+	var heading := Label.new()
+	heading.text = "PAINEL ADMINISTRADOR — TESTES"
+	heading.add_theme_font_size_override("font_size", 18)
+	layout.add_child(heading)
+	var warning := Label.new()
+	warning.text = "Ferramentas locais de teste: não consomem poções nem materiais."
+	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout.add_child(warning)
+	var selected_label := Label.new()
+	selected_label.name = "AdminCharacterInfo"
+	selected_label.text = "Personagem selecionado"
+	layout.add_child(selected_label)
+	admin_sequence_option = OptionButton.new()
+	for sequence_number in range(9, -1, -1):
+		admin_sequence_option.add_item("Sequência %d — %s" % [sequence_number, _sequence_title(sequence_number)], sequence_number)
+	layout.add_child(admin_sequence_option)
+	var set_sequence_button := Button.new()
+	set_sequence_button.text = "Aplicar sequência selecionada"
+	set_sequence_button.pressed.connect(_admin_set_selected_sequence)
+	layout.add_child(set_sequence_button)
+	var row := HBoxContainer.new()
+	layout.add_child(row)
+	var previous_button := Button.new()
+	previous_button.text = "Avançar uma sequência"
+	previous_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	previous_button.pressed.connect(_admin_advance_sequence)
+	row.add_child(previous_button)
+	var next_button := Button.new()
+	next_button.text = "Recuar uma sequência"
+	next_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	next_button.pressed.connect(_admin_rewind_sequence)
+	row.add_child(next_button)
+	var tools_row := HBoxContainer.new()
+	layout.add_child(tools_row)
+	var resources_button := Button.new()
+	resources_button.text = "Recursos de teste"
+	resources_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	resources_button.pressed.connect(_admin_grant_test_resources)
+	tools_row.add_child(resources_button)
+	var skills_button := Button.new()
+	skills_button.text = "Equipar habilidades atuais"
+	skills_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	skills_button.pressed.connect(_admin_equip_current_skills)
+	tools_row.add_child(skills_button)
+	var close_button := Button.new()
+	close_button.text = "Fechar painel"
+	close_button.pressed.connect(_toggle_admin_panel)
+	layout.add_child(close_button)
+
+func _toggle_admin_panel() -> void:
+	if admin_panel == null:
+		return
+	admin_panel.visible = not admin_panel.visible
+	if admin_panel.visible:
+		_update_admin_panel()
+
+func _update_admin_panel() -> void:
+	if admin_panel == null or characters.is_empty():
+		return
+	var info := admin_panel.find_child("AdminCharacterInfo", true, false) as Label
+	if info != null:
+		var actor: Dictionary = characters[controlled_id]
+		info.text = "Controlado: %s  •  %s" % [str(actor.get("name", "Personagem")), "Sequência %d — %s" % [int(actor.get("sequence", 10)), _sequence_title(int(actor.get("sequence", 10)))] if bool(actor.get("beyonder", false)) else "Humano"]
+	if admin_sequence_option != null:
+		var current_sequence: int = int(characters[controlled_id].get("sequence", 9))
+		if current_sequence >= 0 and current_sequence <= 9:
+			admin_sequence_option.select(9 - current_sequence)
+
+func _admin_set_selected_sequence() -> void:
+	if characters.is_empty() or admin_sequence_option == null:
+		return
+	var sequence_number: int = admin_sequence_option.get_selected_id()
+	_admin_apply_sequence(sequence_number)
+
+func _admin_advance_sequence() -> void:
+	if characters.is_empty():
+		return
+	var actor: Dictionary = characters[controlled_id]
+	var current_sequence: int = int(actor.get("sequence", 10)) if bool(actor.get("beyonder", false)) else 10
+	if current_sequence <= 0:
+		_set_message("Você já está na Sequência 0 — O Tolo.")
+		return
+	_admin_apply_sequence(current_sequence - 1)
+
+func _admin_rewind_sequence() -> void:
+	if characters.is_empty():
+		return
+	var actor: Dictionary = characters[controlled_id]
+	var current_sequence: int = int(actor.get("sequence", 9)) if bool(actor.get("beyonder", false)) else 9
+	if current_sequence >= 9:
+		_set_message("Você já está na Sequência 9 — Vidente.")
+		return
+	_admin_apply_sequence(current_sequence + 1)
+
+func _admin_apply_sequence(sequence_number: int) -> void:
+	if characters.is_empty():
+		return
+	var actor: Dictionary = characters[controlled_id]
+	actor["beyonder"] = true
+	actor["pathway"] = "Tolo"
+	actor["sequence"] = clampi(sequence_number, 0, 9)
+	actor["spirituality"] = 900.0 if sequence_number == 0 else 650.0 if sequence_number <= 1 else 520.0 if sequence_number == 2 else 420.0 if sequence_number == 3 else 300.0
+	actor["max_stamina"] = 500.0 if sequence_number == 0 else 150.0
+	actor["stamina"] = float(actor["max_stamina"])
+	actor["hp"] = int(actor.get("max_hp", 100))
+	actor["downed"] = false
+	seer_acting = 100.0
+	clown_acting = 100.0
+	magician_acting = 100.0
+	marionettist_acting = 100.0
+	bizarro_acting = 100.0
+	scholar_acting = 100.0
+	miracle_acting = 100.0
+	attendant_acting = 100.0
+	fool_acting = 100.0
+	accumulated_wishes = maxi(accumulated_wishes, 12)
+	if sequence_number <= 3 and historical_records.is_empty():
+		_add_historical_record(creature_name)
+		_add_historical_record("Beyonder Descontrolado")
+	_build_beyonder_panel()
+	_rebuild_skill_action_bar()
+	_update_admin_panel()
+	_set_message("ADMIN: %s agora está na Sequência %d — %s." % [str(actor.get("name", "Personagem")), sequence_number, _sequence_title(sequence_number)])
+
+func _admin_equip_current_skills() -> void:
+	if characters.is_empty() or not bool(characters[controlled_id].get("beyonder", false)):
+		_set_message("Primeiro escolha uma sequência no painel Admin.")
+		return
+	var current_sequence: int = int(characters[controlled_id].get("sequence", 9))
+	var all_skills: Array[String] = _skills_for_sequence(current_sequence)
+	equipped_beyonder_skills.clear()
+	var first_index: int = maxi(0, all_skills.size() - 2)
+	for i in range(first_index, all_skills.size()):
+		equipped_beyonder_skills.append(all_skills[i])
+	_build_beyonder_panel()
+	_rebuild_skill_action_bar()
+	_set_message("Habilidades principais da Sequência %d equipadas." % current_sequence)
+
+func _admin_grant_test_resources() -> void:
+	moon_herb += 50
+	creature_essence += 50
+	clean_water += 50
+	spiritual_fragments += 100
+	investigation_evidence += 50
+	accumulated_wishes = 12
+	if not historical_records.is_empty():
+		return
+	_add_historical_record(creature_name)
+	_add_historical_record("Beyonder Descontrolado")
+	_set_message("ADMIN: materiais, fragmentos, evidências e desejos de teste adicionados.")
 
 func _build_beyonder_panel() -> void:
 	for old_child in beyonder_panel.get_children():
@@ -1824,6 +1993,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cycle_build()
 		elif event.keycode == KEY_E:
 			_gather()
+		elif event.keycode == KEY_F8:
+			_toggle_admin_panel()
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var world_pos: Vector2 = (event.position - get_viewport_rect().size / 2.0) / zoom_level + camera_pos
 		_handle_world_click(world_pos)
