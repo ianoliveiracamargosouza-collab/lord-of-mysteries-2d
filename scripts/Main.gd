@@ -40,6 +40,13 @@ var spiritual_vision_cooldown := 0.0
 var spiritual_clues: Array[Vector2] = []
 var discovered_spiritual_clues: Array[Vector2] = []
 var spiritual_fragments := 0
+var investigation_evidence := 0
+var divination_unlocked := false
+var seer_acting := 0.0
+var loss_of_control := 0.0
+var creature_pos := Vector2(1120, 510)
+var creature_hp := 60
+var creature_defeated := false
 
 func _ready() -> void:
 	_generate_world()
@@ -121,6 +128,10 @@ func _create_ui() -> void:
 	_add_button(actions, "Coletar", _gather)
 	_add_button(actions, "Pesquisar", _research)
 	_add_button(actions, "Visão", _spiritual_vision)
+	_add_button(actions, "Investigar", _investigate)
+	_add_button(actions, "Adivinhar", _divination)
+	_add_button(actions, "Atacar", _attack_creature)
+	_add_button(actions, "Atuação", _show_acting)
 
 	collection_panel = PanelContainer.new()
 	collection_panel.position = Vector2(18, 82)
@@ -177,7 +188,7 @@ func _status_text() -> String:
 	var stamina_text := ""
 	if not c.is_empty():
 		stamina_text = "\nEstamina %d/%d  •  %s" % [int(c.stamina), int(c.max_stamina), "Beyonder" if c.beyonder else "Humano"]
-	return "Dia %d  •  %02d:00\nMadeira %d   Comida %d   Pedra %d%s\nFragmentos espirituais: %d" % [day, int(hour), wood, food, stone, stamina_text, spiritual_fragments]
+	return "Dia %d  •  %02d:00\nMadeira %d   Comida %d   Pedra %d%s\nFragmentos espirituais: %d  •  Evidências: %d\nDigestão da poção: %d%%  •  Controle: %d%%" % [day, int(hour), wood, food, stone, stamina_text, spiritual_fragments, investigation_evidence, int(seer_acting), int(100.0 - loss_of_control)]
 
 func _process(delta: float) -> void:
 	if control_mode and controlled_id >= 0:
@@ -185,6 +196,11 @@ func _process(delta: float) -> void:
 	hour += delta * 0.18
 	spiritual_vision_time = maxf(0.0, spiritual_vision_time - delta)
 	spiritual_vision_cooldown = maxf(0.0, spiritual_vision_cooldown - delta)
+	loss_of_control = maxf(0.0, loss_of_control - delta * 0.12)
+	if loss_of_control >= 100.0 and bool(characters[0].get("beyonder", false)):
+		characters[0].hp = max(1, int(characters[0].hp) - 1)
+		loss_of_control = 75.0
+		_set_message("Sua mente vacilou! Você sofreu uma crise de perda de controle.")
 	if hour >= 24.0:
 		hour -= 24.0
 		day += 1
@@ -263,6 +279,7 @@ func _draw() -> void:
 	_draw_buildings()
 	_draw_characters()
 	_draw_spiritual_clues()
+	_draw_creature()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_world() -> void:
@@ -415,9 +432,75 @@ func _try_collect_spiritual_clue(p: Vector2) -> bool:
 		if not discovered_spiritual_clues.has(clue) and p.distance_to(clue) <= 28.0 and characters[controlled_id].pos.distance_to(clue) <= 90.0:
 			discovered_spiritual_clues.append(clue)
 			spiritual_fragments += 1
-			_set_message("Você encontrou um vestígio espiritual! Fragmentos: %d. Investigue outros rastros." % spiritual_fragments)
+			investigation_evidence += 1
+			seer_acting = minf(100.0, seer_acting + 3.0)
+			_set_message("Vestígio registrado! Fragmentos: %d. Evidências: %d. Atuação +3%%." % [spiritual_fragments, investigation_evidence])
 			return true
 	return false
+
+func _investigate() -> void:
+	if not bool(characters[controlled_id].get("beyonder", false)) or str(characters[controlled_id].get("pathway", "")) != "Vidente":
+		_set_message("A investigação sobrenatural exige o caminho do Vidente.")
+		return
+	if spiritual_fragments <= 0:
+		_set_message("Use Visão Espiritual e encontre rastros antes de investigar.")
+		return
+	spiritual_fragments -= 1
+	investigation_evidence += 2
+	seer_acting = minf(100.0, seer_acting + 8.0)
+	_set_message("Você analisou um vestígio e registrou duas evidências. Digestão +8%.")
+
+func _divination() -> void:
+	if not bool(characters[controlled_id].get("beyonder", false)) or str(characters[controlled_id].get("pathway", "")) != "Vidente":
+		_set_message("Somente um Vidente pode realizar esta adivinhação.")
+		return
+	if investigation_evidence < 3 or spiritual_fragments < 2:
+		_set_message("Adivinhação exige 3 evidências e 2 fragmentos espirituais.")
+		return
+	investigation_evidence -= 3
+	spiritual_fragments -= 2
+	divination_unlocked = true
+	seer_acting = minf(100.0, seer_acting + 12.0)
+	loss_of_control = minf(100.0, loss_of_control + 5.0)
+	_set_message("Adivinhação concluída: você previu uma ameaça na floresta. Digestão +12%, instabilidade +5%.")
+
+func _attack_creature() -> void:
+	if creature_defeated:
+		_set_message("A criatura já foi derrotada.")
+		return
+	var actor: Dictionary = characters[controlled_id]
+	if actor.pos.distance_to(creature_pos) > 72.0:
+		_set_message("Aproxime-se da criatura para atacar.")
+		return
+	if float(actor.stamina) < 8.0:
+		_set_message("Você está sem estamina para atacar.")
+		return
+	actor.stamina = maxf(0.0, float(actor.stamina) - 8.0)
+	creature_hp -= 20
+	loss_of_control = minf(100.0, loss_of_control + 2.0)
+	if creature_hp <= 0:
+		creature_defeated = true
+		spiritual_fragments += 2
+		investigation_evidence += 1
+		seer_acting = minf(100.0, seer_acting + 10.0)
+		_set_message("Criatura derrotada! Você obteve 2 fragmentos e uma evidência. Digestão +10%.")
+	else:
+		_set_message("Você atingiu a criatura! Vida restante: %d." % creature_hp)
+
+func _show_acting() -> void:
+	if not bool(characters[controlled_id].get("beyonder", false)):
+		_set_message("Você ainda não ingeriu uma poção Beyonder.")
+		return
+	_set_message("Atuação do Vidente: %d%% digerida. Evidências %d. Instabilidade %d%%. Aja como um observador: investigue, reúna pistas e antecipe perigos." % [int(seer_acting), investigation_evidence, int(loss_of_control)])
+
+func _draw_creature() -> void:
+	if creature_defeated:
+		return
+	draw_circle(creature_pos + Vector2(0, 9), 15.0, Color("#10130f", 0.6))
+	draw_circle(creature_pos, 17.0, Color("#59445f"))
+	draw_circle(creature_pos + Vector2(-6, -4), 4.0, Color("#d86c8c"))
+	draw_circle(creature_pos + Vector2(6, -4), 4.0, Color("#d86c8c"))
+	draw_string(ThemeDB.fallback_font, creature_pos + Vector2(-25, -25), "Criatura %d/60" % creature_hp, HORIZONTAL_ALIGNMENT_CENTER, 55, 10, Color("#f0d8e4"))
 
 func _zoom_in() -> void:
 	zoom_level = min(1.5, zoom_level + 0.1)
@@ -530,7 +613,9 @@ func _research() -> void:
 		characters[0].sequence = 9
 		characters[0].max_stamina = 150.0
 		characters[0].stamina = 150.0
-		_set_message("Poção consumida! Você alcançou Vidente — Sequência 9. Seu corpo e sua percepção mudaram.")
+		seer_acting = 0.0
+		loss_of_control = 0.0
+		_set_message("Poção consumida! Vidente — Sequência 9. Digestão começa em 0%; pratique a atuação para assimilar a poção.")
 	status_label.text = _status_text()
 
 func _unhandled_input(event: InputEvent) -> void:
