@@ -54,7 +54,7 @@ func _generate_world() -> void:
 			if (x * 19 + y * 7) % 37 == 0:
 				bushes.append(Vector2(x * TILE + 16, y * TILE + 16))
 	characters = [
-		{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "job":"Explorador", "selected":true, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "sequence":10},
+		{"id":0, "name":"Você", "pos":Vector2(690, 470), "color":Color(0.82,0.72,0.55), "hp":100, "job":"Explorador", "selected":true, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "pathway":"", "sequence":10},
 		{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "job":"Coletora", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "sequence":10},
 		{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "job":"Construtor", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "sequence":10}
 	]
@@ -343,6 +343,14 @@ func _draw_buildings() -> void:
 				draw_rect(Rect2(r.position + Vector2(r.size.x * 0.5 - 7, r.size.y - 23), Vector2(14, 23)), Color("#35271f"))
 		draw_string(ThemeDB.fallback_font, r.position + Vector2(3, -17), str(b.kind), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#f0dfbd"))
 
+func _character_title(c: Dictionary) -> String:
+	var title: String = str(c.name)
+	if bool(c.get("beyonder", false)):
+		var pathway: String = str(c.get("pathway", "Desconhecido"))
+		var sequence_number: int = int(c.get("sequence", 9))
+		return "%s (%s • Seq. %d)" % [title, pathway, sequence_number]
+	return "%s (Humano)" % title
+
 func _draw_characters() -> void:
 	for c in characters:
 		var p: Vector2 = c.pos
@@ -355,7 +363,7 @@ func _draw_characters() -> void:
 		draw_rect(Rect2(p + Vector2(-6, -15), Vector2(12, 4)), Color("#302b29"))
 		if c.id == controlled_id:
 			draw_arc(p, 18, 0, TAU, 32, Color("#f2c96c"), 2.5)
-		draw_string(ThemeDB.fallback_font, p + Vector2(-25, -24), str(c.name), HORIZONTAL_ALIGNMENT_CENTER, 52, 11, Color("#f1e9d6"))
+		draw_string(ThemeDB.fallback_font, p + Vector2(-76, -25), _character_title(c), HORIZONTAL_ALIGNMENT_CENTER, 152, 11, Color("#f1e9d6"))
 		var current_task: String = str(c.get("task", ""))
 		if current_task != "":
 			draw_string(ThemeDB.fallback_font, p + Vector2(-22, 27), "∞ " + current_task, HORIZONTAL_ALIGNMENT_CENTER, 60, 9, Color("#e6d49a"))
