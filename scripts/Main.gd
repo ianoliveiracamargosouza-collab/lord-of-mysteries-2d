@@ -145,6 +145,9 @@ func _process(delta: float) -> void:
 		var direction := move_vector
 		if direction == Vector2.ZERO:
 			direction = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+			if direction == Vector2.ZERO:
+				direction.x = float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A))
+				direction.y = float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W))
 		characters[controlled_id].pos += direction.normalized() * 155.0 * delta
 		characters[controlled_id].pos.x = clamp(characters[controlled_id].pos.x, 32.0, WORLD_W - 32.0)
 		characters[controlled_id].pos.y = clamp(characters[controlled_id].pos.y, 32.0, WORLD_H - 32.0)
