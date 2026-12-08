@@ -47,6 +47,11 @@ var loss_of_control := 0.0
 var creature_pos := Vector2(1120, 510)
 var creature_hp := 60
 var creature_defeated := false
+var beyonder_panel: PanelContainer
+var skill_action_bar: HBoxContainer
+var equipped_beyonder_skills: Array[String] = []
+var available_beyonder_skills: Array[String] = ["Visão Espiritual", "Investigar", "Adivinhação", "Intuição Espiritual", "Previsão", "Proteção Espiritual", "Golpe Beyonder"]
+var precognition_time := 0.0
 
 func _ready() -> void:
 	_generate_world()
@@ -115,23 +120,35 @@ func _create_ui() -> void:
 	bottom.anchor_right = 0.5
 	bottom.anchor_top = 1.0
 	bottom.anchor_bottom = 1.0
-	bottom.offset_left = -220
-	bottom.offset_right = 220
-	bottom.offset_top = -62
+	bottom.offset_left = -250
+	bottom.offset_right = 250
+	bottom.offset_top = -112
 	bottom.offset_bottom = -8
 	ui.add_child(bottom)
+	var bottom_content := VBoxContainer.new()
+	bottom_content.add_theme_constant_override("separation", 4)
+	bottom.add_child(bottom_content)
 	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 7)
-	bottom.add_child(actions)
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("separation", 5)
+	bottom_content.add_child(actions)
 	_add_button(actions, "Controlar", _toggle_control)
 	_add_button(actions, "Construir", _cycle_build)
 	_add_button(actions, "Coletar", _gather)
 	_add_button(actions, "Pesquisar", _research)
-	_add_button(actions, "Visão", _spiritual_vision)
-	_add_button(actions, "Investigar", _investigate)
-	_add_button(actions, "Adivinhar", _divination)
-	_add_button(actions, "Atacar", _attack_creature)
-	_add_button(actions, "Atuação", _show_acting)
+	_add_button(actions, "Beyonder", _toggle_beyonder_panel)
+	skill_action_bar = HBoxContainer.new()
+	skill_action_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	skill_action_bar.add_theme_constant_override("separation", 4)
+	bottom_content.add_child(skill_action_bar)
+	_rebuild_skill_action_bar()
+
+	beyonder_panel = PanelContainer.new()
+	beyonder_panel.position = Vector2(250, 105)
+	beyonder_panel.custom_minimum_size = Vector2(340, 0)
+	beyonder_panel.visible = false
+	ui.add_child(beyonder_panel)
+	_build_beyonder_panel()
 
 	collection_panel = PanelContainer.new()
 	collection_panel.position = Vector2(18, 82)
@@ -179,9 +196,98 @@ func _create_ui() -> void:
 func _add_button(parent: Control, title: String, callback: Callable) -> void:
 	var b := Button.new()
 	b.text = title
-	b.custom_minimum_size = Vector2(98, 42)
+	b.custom_minimum_size = Vector2(84, 38)
 	b.pressed.connect(callback)
 	parent.add_child(b)
+
+func _build_beyonder_panel() -> void:
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 5)
+	beyonder_panel.add_child(content)
+	var heading := Label.new()
+	heading.text = "HABILIDADES BEYONDER — EQUIPAR ATÉ 5"
+	heading.add_theme_font_size_override("font_size", 15)
+	content.add_child(heading)
+	var explanation := Label.new()
+	explanation.text = "Escolha as habilidades que aparecerão nos botões de uso."
+	explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(explanation)
+	for skill in available_beyonder_skills:
+		var check := CheckButton.new()
+		check.text = skill
+		check.button_pressed = equipped_beyonder_skills.has(skill)
+		check.toggled.connect(_on_beyonder_skill_toggled.bind(skill))
+		content.add_child(check)
+	var close_button := Button.new()
+	close_button.text = "Fechar"
+	close_button.pressed.connect(func(): beyonder_panel.visible = false)
+	content.add_child(close_button)
+
+func _toggle_beyonder_panel() -> void:
+	if not bool(characters[controlled_id].get("beyonder", false)):
+		_set_message("Este personagem ainda não é um Beyonder.")
+		return
+	beyonder_panel.visible = not beyonder_panel.visible
+
+func _on_beyonder_skill_toggled(enabled: bool, skill: String) -> void:
+	if enabled:
+		if equipped_beyonder_skills.size() >= 5:
+			_set_message("Você só pode equipar 5 habilidades. Remova uma antes de escolher outra.")
+			_build_beyonder_panel()
+			return
+		if not equipped_beyonder_skills.has(skill):
+			equipped_beyonder_skills.append(skill)
+	else:
+		equipped_beyonder_skills.erase(skill)
+	_rebuild_skill_action_bar()
+
+func _rebuild_skill_action_bar() -> void:
+	if skill_action_bar == null:
+		return
+	for child in skill_action_bar.get_children():
+		child.queue_free()
+	if not bool(characters[controlled_id].get("beyonder", false)):
+		return
+	for skill in equipped_beyonder_skills:
+		var button := Button.new()
+		button.text = skill
+		button.custom_minimum_size = Vector2(82, 34)
+		button.add_theme_font_size_override("font_size", 10)
+		button.pressed.connect(_use_beyonder_skill.bind(skill))
+		skill_action_bar.add_child(button)
+
+func _use_beyonder_skill(skill: String) -> void:
+	if not bool(characters[controlled_id].get("beyonder", false)):
+		_set_message("Somente Beyonders podem usar estas habilidades.")
+		return
+	match skill:
+		"Visão Espiritual":
+			_spiritual_vision()
+		"Investigar":
+			_investigate()
+		"Adivinhação":
+			_divination()
+		"Intuição Espiritual":
+			if spiritual_vision_time > 0.0:
+				_set_message("Sua intuição confirma: há rastros espirituais próximos.")
+			else:
+				_set_message("Intuição Espiritual é passiva: avisa quando há um vestígio próximo.")
+		"Previsão":
+			if investigation_evidence < 2:
+				_set_message("Previsão exige pelo menos 2 evidências.")
+			else:
+				investigation_evidence -= 2
+				precognition_time = 12.0
+				_set_message("Você prevê um perigo próximo. Por 12 segundos, ameaças serão destacadas.")
+		"Proteção Espiritual":
+			if spiritual_fragments < 1:
+				_set_message("Proteção Espiritual exige 1 fragmento espiritual.")
+			else:
+				spiritual_fragments -= 1
+				loss_of_control = maxf(0.0, loss_of_control - 20.0)
+				_set_message("Uma proteção espiritual estabiliza sua mente. Instabilidade reduzida em 20%.")
+		"Golpe Beyonder":
+			_attack_creature()
 
 func _status_text() -> String:
 	var c: Dictionary = characters[controlled_id] if not characters.is_empty() else {}
@@ -196,6 +302,7 @@ func _process(delta: float) -> void:
 	hour += delta * 0.18
 	spiritual_vision_time = maxf(0.0, spiritual_vision_time - delta)
 	spiritual_vision_cooldown = maxf(0.0, spiritual_vision_cooldown - delta)
+	precognition_time = maxf(0.0, precognition_time - delta)
 	loss_of_control = maxf(0.0, loss_of_control - delta * 0.12)
 	if loss_of_control >= 100.0 and bool(characters[0].get("beyonder", false)):
 		characters[0].hp = max(1, int(characters[0].hp) - 1)
@@ -434,7 +541,7 @@ func _try_collect_spiritual_clue(p: Vector2) -> bool:
 			spiritual_fragments += 1
 			investigation_evidence += 1
 			seer_acting = minf(100.0, seer_acting + 3.0)
-			_set_message("Vestígio registrado! Fragmentos: %d. Evidências: %d. Atuação +3%%." % [spiritual_fragments, investigation_evidence])
+			_set_message("Vestígio registrado! Fragmentos: %d. Evidências: %d. Digestão +3%%." % [spiritual_fragments, investigation_evidence])
 			return true
 	return false
 
@@ -487,11 +594,6 @@ func _attack_creature() -> void:
 	else:
 		_set_message("Você atingiu a criatura! Vida restante: %d." % creature_hp)
 
-func _show_acting() -> void:
-	if not bool(characters[controlled_id].get("beyonder", false)):
-		_set_message("Você ainda não ingeriu uma poção Beyonder.")
-		return
-	_set_message("Atuação do Vidente: %d%% digerida. Evidências %d. Instabilidade %d%%. Aja como um observador: investigue, reúna pistas e antecipe perigos." % [int(seer_acting), investigation_evidence, int(loss_of_control)])
 
 func _draw_creature() -> void:
 	if creature_defeated:
@@ -615,7 +717,10 @@ func _research() -> void:
 		characters[0].stamina = 150.0
 		seer_acting = 0.0
 		loss_of_control = 0.0
-		_set_message("Poção consumida! Vidente — Sequência 9. Digestão começa em 0%; pratique a atuação para assimilar a poção.")
+		equipped_beyonder_skills.clear()
+		_build_beyonder_panel()
+		_rebuild_skill_action_bar()
+		_set_message("Poção consumida! Vidente — Sequência 9. Abra Beyonder para escolher até 5 habilidades.")
 	status_label.text = _status_text()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -643,6 +748,7 @@ func _handle_world_click(p: Vector2) -> void:
 			camera_pos = characters[i].pos
 			for j in range(characters.size()):
 				characters[j].selected = (j == i)
+			_rebuild_skill_action_bar()
 			_set_message("%s selecionado — função: %s." % [characters[i].name, characters[i].job])
 			if control_mode:
 				_set_message("Agora você controla %s." % characters[i].name)
