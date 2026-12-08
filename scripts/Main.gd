@@ -12,6 +12,7 @@ var region_names: Array[String] = ["Floresta de Tingen", "Vila Abandonada", "Cav
 var region_creature_hp: Array[int] = [60, 85, 110]
 var region_creature_defeated: Array[bool] = [false, false, false]
 var region_label: Label
+var region_info_label: Label
 var explored_tiles_by_region: Array = [{}, {}, {}]
 var landmarks: Array[Vector2] = []
 var zoom_level := 1.0
@@ -135,13 +136,14 @@ func _create_ui() -> void:
 
 	region_label = Label.new()
 	region_label.text = "REGIÃO 1/3  •  " + region_names[current_region].to_upper()
-	region_label.position = Vector2(360, 18)
+	region_label.position = Vector2(420, 18)
 	region_label.add_theme_font_size_override("font_size", 16)
 	region_label.add_theme_color_override("font_color", Color(0.91,0.84,0.68))
 	ui.add_child(region_label)
 	var info := Label.new()
-	info.text = "EXPLORAÇÃO  •  SAÍDA À DIREITA"
-	info.position = Vector2(360, 42)
+	info.text = _region_resource_hint()
+	info.position = Vector2(420, 42)
+	region_info_label = info
 	info.add_theme_font_size_override("font_size", 12)
 	info.add_theme_font_size_override("font_size", 16)
 	info.add_theme_color_override("font_color", Color(0.91,0.84,0.68))
@@ -972,6 +974,16 @@ func _draw_creature() -> void:
 	draw_rect(Rect2(creature_pos + Vector2(-24, 22), Vector2(48.0 * float(creature_hp) / float(creature_max_hp), 5)), Color("#d45b70"))
 	draw_string(ThemeDB.fallback_font, creature_pos + Vector2(-28, 40), "%d/%d HP" % [creature_hp, creature_max_hp], HORIZONTAL_ALIGNMENT_CENTER, 56, 9, Color("#f0d8e4"))
 
+func _region_resource_hint() -> String:
+	match current_region:
+		0:
+			return "RECURSOS: MADEIRA • PEDRA • ALIMENTOS • ERVAS"
+		1:
+			return "RECURSOS: PEDRA • SUCATA • SUPRIMENTOS ANTIGOS"
+		2:
+			return "RECURSOS: CRISTAIS • FUNGOS • PEDRA"
+	return "EXPLORAÇÃO"
+
 func _change_region(direction: int) -> void:
 	var next_region: int = clampi(current_region + direction, 0, region_names.size() - 1)
 	if next_region == current_region:
@@ -989,6 +1001,8 @@ func _change_region(direction: int) -> void:
 	_generate_world()
 	if region_label != null:
 		region_label.text = "REGIÃO %d/3  •  %s" % [current_region + 1, region_names[current_region].to_upper()]
+	if region_info_label != null:
+		region_info_label.text = _region_resource_hint()
 	collection_panel.visible = false
 	build_mode = ""
 	_set_message("Você chegou a %s. Explore, reúna pistas e prepare uma nova base." % region_names[current_region])
