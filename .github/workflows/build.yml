@@ -35,6 +35,11 @@ jobs:
           export_debug: true
           use_preset_export_path: true
 
+      - name: Validate GDScript scripts
+        run: |
+          GODOT="$HOME/.local/share/godot/godot_executable/Godot_v4.4.1-stable_linux.x86_64"
+          "$GODOT" --headless --editor --path . --quit
+
       - name: Locate and prepare APK
         run: |
           mkdir -p build
