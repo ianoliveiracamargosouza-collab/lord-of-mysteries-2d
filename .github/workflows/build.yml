@@ -37,6 +37,18 @@ jobs:
           export_debug: true
           use_preset_export_path: true
 
+      - name: Locate and prepare APK
+        run: |
+          mkdir -p build
+          APK_PATH="$(find build -type f -name '*.apk' ! -path 'build/LordOfMysteries.apk' -print -quit)"
+          if [ -z "$APK_PATH" ]; then
+            echo "Nenhum APK foi encontrado dentro da pasta build."
+            find build -maxdepth 4 -type f -print
+            exit 1
+          fi
+          cp "$APK_PATH" build/LordOfMysteries.apk
+          ls -lh build/LordOfMysteries.apk
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
