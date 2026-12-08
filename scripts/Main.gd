@@ -12,6 +12,8 @@ var region_names: Array[String] = ["Floresta de Tingen", "Vila Abandonada", "Cav
 var region_creature_hp: Array[int] = [60, 85, 110]
 var region_creature_defeated: Array[bool] = [false, false, false]
 var region_label: Label
+var explored_tiles_by_region: Array = [{}, {}, {}]
+var landmarks: Array[Vector2] = []
 var zoom_level := 1.0
 var wood := 18
 var food := 12
@@ -68,6 +70,7 @@ var intuition_warning_cooldown := 0.0
 
 func _ready() -> void:
 	_generate_world()
+	_reveal_fog()
 	spiritual_clues = [Vector2(500, 310), Vector2(980, 420), Vector2(1180, 720), Vector2(420, 780), Vector2(1850, 1160), Vector2(2780, 2040), Vector2(3450, 2700)]
 	_create_ui()
 	queue_redraw()
@@ -76,6 +79,7 @@ func _generate_world() -> void:
 	trees.clear()
 	rocks.clear()
 	bushes.clear()
+	landmarks.clear()
 	for y in range(3, MAP_H - 3):
 		for x in range(3, MAP_W - 3):
 			var seed_offset: int = current_region * 41
@@ -91,6 +95,12 @@ func _generate_world() -> void:
 			{"id":1, "name":"Marta", "pos":Vector2(760, 500), "color":Color(0.65,0.76,0.85), "hp":100, "max_hp":100, "downed":false, "job":"Coletora", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0},
 			{"id":2, "name":"Jonas", "pos":Vector2(730, 550), "color":Color(0.77,0.65,0.55), "hp":100, "max_hp":100, "downed":false, "job":"Construtor", "selected":false, "task":"", "stamina":100.0, "max_stamina":100.0, "work_timer":0.0, "resting":false, "beyonder":false, "pathway":"", "sequence":10, "region":0}
 		]
+	if current_region == 1:
+		for ruin_index in range(11):
+			landmarks.append(Vector2((14 + posmod(ruin_index * 29, 98)) * TILE + 16, (13 + posmod(ruin_index * 19, 68)) * TILE + 16))
+	elif current_region == 2:
+		for crystal_index in range(22):
+			landmarks.append(Vector2((8 + posmod(crystal_index * 17, 110)) * TILE + 16, (9 + posmod(crystal_index * 31, 76)) * TILE + 16))
 	if buildings.is_empty():
 		buildings = [{"kind":"Abrigo", "pos":Vector2(704, 544), "size":Vector2(96,64), "color":Color(0.35,0.27,0.22), "region":0}]
 
@@ -114,7 +124,8 @@ func _create_ui() -> void:
 	ui.add_child(region_label)
 	var info := Label.new()
 	info.text = "EXPLORAÇÃO  •  SAÍDA À DIREITA"
-	info.position = Vector2(360, 18)
+	info.position = Vector2(360, 42)
+	info.add_theme_font_size_override("font_size", 12)
 	info.add_theme_font_size_override("font_size", 16)
 	info.add_theme_color_override("font_color", Color(0.91,0.84,0.68))
 	ui.add_child(info)
@@ -430,11 +441,13 @@ func _draw() -> void:
 	draw_set_transform(screen_center - camera_pos * zoom_level, 0.0, Vector2.ONE * zoom_level)
 	_draw_world()
 	_draw_trees()
+	_draw_landmarks()
 	_draw_buildings()
 	_draw_characters()
 	_draw_spiritual_clues()
 	_draw_region_exit()
 	_draw_creature()
+	_draw_fog()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_world() -> void:
@@ -471,21 +484,22 @@ func _draw_world() -> void:
 	draw_line(Vector2(748, 560), Vector2(700, 470), Color("#594b32"), 25.0)
 	draw_line(Vector2(700, 470), Vector2(650, 390), Color("#594b32"), 21.0)
 	draw_line(Vector2(748, 560), Vector2(700, 470), Color("#8b7650", 0.55), 2.0)
-	# Rio sinuoso com margens, reflexos e pedras.
-	for x in range(MAP_W):
-		var river_y: float = 6.0 + sin(float(x) * 0.22) * 1.7
-		var water := Rect2(x * TILE, river_y * TILE, TILE + 1, TILE * 2.0)
-		draw_rect(Rect2(water.position + Vector2(-2, -5), water.size + Vector2(4, 10)), Color("#8b8054"))
-		draw_rect(water, Color("#244e61"))
-		draw_line(water.position + Vector2(2, 13), water.position + Vector2(27, 13), Color("#5e8990", 0.55), 2.0)
-		if posmod(x, 4) == 0:
-			draw_circle(water.position + Vector2(15, 42), 3.0, Color("#a1b4a0", 0.65))
-	# Ponte de madeira cruzando o rio.
-	draw_rect(Rect2(700, 145, 18, 58), Color("#493b2a"))
-	for plank in range(6):
-		draw_line(Vector2(700, 147 + plank * 10), Vector2(718, 147 + plank * 10), Color("#a18455"), 2.0)
-	draw_line(Vector2(697, 145), Vector2(697, 203), Color("#30291f"), 3.0)
-	draw_line(Vector2(721, 145), Vector2(721, 203), Color("#30291f"), 3.0)
+	# Rio sinuoso exclusivo da floresta inicial.
+	if current_region == 0:
+		for x in range(MAP_W):
+			var river_y: float = 6.0 + sin(float(x) * 0.22) * 1.7
+			var water := Rect2(x * TILE, river_y * TILE, TILE + 1, TILE * 2.0)
+			draw_rect(Rect2(water.position + Vector2(-2, -5), water.size + Vector2(4, 10)), Color("#8b8054"))
+			draw_rect(water, Color("#244e61"))
+			draw_line(water.position + Vector2(2, 13), water.position + Vector2(27, 13), Color("#5e8990", 0.55), 2.0)
+			if posmod(x, 4) == 0:
+				draw_circle(water.position + Vector2(15, 42), 3.0, Color("#a1b4a0", 0.65))
+		# Ponte de madeira cruzando o rio.
+		draw_rect(Rect2(700, 145, 18, 58), Color("#493b2a"))
+		for plank in range(6):
+			draw_line(Vector2(700, 147 + plank * 10), Vector2(718, 147 + plank * 10), Color("#a18455"), 2.0)
+		draw_line(Vector2(697, 145), Vector2(697, 203), Color("#30291f"), 3.0)
+		draw_line(Vector2(721, 145), Vector2(721, 203), Color("#30291f"), 3.0)
 	# Contorno do território.
 	draw_rect(Rect2(0, 0, WORLD_W, WORLD_H), Color("#101812"), false, 6.0)
 
@@ -518,6 +532,17 @@ func _draw_trees() -> void:
 		draw_circle(p + Vector2(-5, -3), 6, Color("#4f6931"))
 		draw_circle(p + Vector2(5, -4), 6, Color("#62763a"))
 		draw_circle(p + Vector2(1, 2), 4, Color("#9b7542"))
+
+func _draw_landmarks() -> void:
+	for landmark in landmarks:
+		if current_region == 1:
+			draw_rect(Rect2(landmark + Vector2(-20, -14), Vector2(40, 30)), Color("#26231f"))
+			draw_rect(Rect2(landmark + Vector2(-16, -10), Vector2(32, 22)), Color("#65513a"))
+			draw_rect(Rect2(landmark + Vector2(-22, -18), Vector2(44, 8)), Color("#382c25"))
+			draw_rect(Rect2(landmark + Vector2(-4, 2), Vector2(9, 12)), Color("#1b1b19"))
+		else:
+			draw_colored_polygon(PackedVector2Array([landmark + Vector2(0, -22), landmark + Vector2(10, 0), landmark + Vector2(0, 17), landmark + Vector2(-9, 0)]), Color("#4d858b"))
+			draw_line(landmark + Vector2(0, -17), landmark + Vector2(0, 12), Color("#a2d5d1"), 2.0)
 
 func _draw_buildings() -> void:
 	for b in buildings:
@@ -586,6 +611,33 @@ func _draw_characters() -> void:
 			draw_rect(Rect2(p + Vector2(-12, 22), Vector2(24 * hp_ratio, 3)), Color("#c94f54"))
 			if bool(c.get("downed", false)):
 				draw_string(ThemeDB.fallback_font, p + Vector2(-24, 39), "CAÍDO", HORIZONTAL_ALIGNMENT_CENTER, 48, 10, Color("#f28b82"))
+
+func _reveal_fog() -> void:
+	if characters.is_empty():
+		return
+	var actor: Dictionary = characters[controlled_id]
+	if int(actor.get("region", 0)) != current_region:
+		return
+	var center_x: int = int(floor(actor.pos.x / TILE))
+	var center_y: int = int(floor(actor.pos.y / TILE))
+	var revealed: Dictionary = explored_tiles_by_region[current_region]
+	for y in range(maxi(0, center_y - 8), mini(MAP_H, center_y + 9)):
+		for x in range(maxi(0, center_x - 8), mini(MAP_W, center_x + 9)):
+			if Vector2(x - center_x, y - center_y).length_squared() <= 64.0:
+				revealed["%d:%d" % [x, y]] = true
+	explored_tiles_by_region[current_region] = revealed
+
+func _draw_fog() -> void:
+	var view_size: Vector2 = get_viewport_rect().size / maxf(zoom_level, 0.1)
+	var min_x: int = maxi(0, int(floor((camera_pos.x - view_size.x * 0.5) / TILE)) - 1)
+	var max_x: int = mini(MAP_W - 1, int(ceil((camera_pos.x + view_size.x * 0.5) / TILE)) + 1)
+	var min_y: int = maxi(0, int(floor((camera_pos.y - view_size.y * 0.5) / TILE)) - 1)
+	var max_y: int = mini(MAP_H - 1, int(ceil((camera_pos.y + view_size.y * 0.5) / TILE)) + 1)
+	var revealed: Dictionary = explored_tiles_by_region[current_region]
+	for y in range(min_y, max_y + 1):
+		for x in range(min_x, max_x + 1):
+			if not revealed.has("%d:%d" % [x, y]):
+				draw_rect(Rect2(x * TILE, y * TILE, TILE, TILE), Color(0.015, 0.02, 0.025, 0.94))
 
 func _spiritual_vision() -> void:
 	if not bool(characters[controlled_id].get("beyonder", false)) or str(characters[controlled_id].get("pathway", "")) != "Vidente":
@@ -673,7 +725,7 @@ func _beyonder_strike() -> void:
 		seer_acting = minf(100.0, seer_acting + 10.0)
 		_set_message("Golpe Beyonder derrotou a criatura! Você recebeu fragmentos e evidência.")
 	else:
-		_set_message("Golpe Beyonder acertou! Vida da criatura: %d/60." % creature_hp)
+		_set_message("Golpe Beyonder acertou! Vida da criatura: %d/%d." % [creature_hp, creature_max_hp])
 
 func _attack_creature() -> void:
 	if not control_mode:
@@ -700,6 +752,7 @@ func _attack_creature() -> void:
 	region_creature_hp[current_region] = creature_hp
 	if creature_hp <= 0:
 		creature_defeated = true
+		region_creature_defeated[current_region] = true
 		spiritual_fragments += 2
 		investigation_evidence += 1
 		seer_acting = minf(100.0, seer_acting + 10.0)
@@ -774,6 +827,7 @@ func _change_region(direction: int) -> void:
 	actor["pos"] = Vector2(128.0, WORLD_H * 0.5) if direction > 0 else Vector2(WORLD_W - 128.0, WORLD_H * 0.5)
 	camera_pos = actor.pos
 	creature_pos = Vector2(WORLD_W * 0.68, WORLD_H * 0.52)
+	creature_max_hp = 60 + current_region * 25
 	creature_hp = region_creature_hp[current_region]
 	creature_defeated = region_creature_defeated[current_region]
 	_generate_world()
