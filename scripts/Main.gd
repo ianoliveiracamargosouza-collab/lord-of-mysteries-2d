@@ -558,7 +558,7 @@ func _process(delta: float) -> void:
 	var intuition_active := false
 	if controlled_id >= 0 and controlled_id < characters.size():
 		var intuition_actor: Dictionary = characters[controlled_id]
-		intuition_active = bool(intuition_actor.get("beyonder", false)) and str(intuition_actor.get("pathway", "")) == "Tolo" and not creature_defeated and intuition_actor.pos.distance_to(creature_pos) < 300.0
+		intuition_active = bool(intuition_actor.get("beyonder", false)) and str(intuition_actor.get("pathway", "")) == "Tolo" and int(intuition_actor.get("sequence", 10)) in [9, 5] and not creature_defeated and intuition_actor.pos.distance_to(creature_pos) < 300.0
 	if is_instance_valid(intuition_indicator):
 		intuition_indicator.visible = intuition_active
 	loss_of_control = maxf(0.0, loss_of_control - delta * 0.12)
@@ -1966,10 +1966,11 @@ func _start_spirit_threads() -> void:
 	if creature_hp > int(float(creature_max_hp) * 0.35):
 		_set_message("Enfraqueça a criatura até ela ficar com 35% da vida ou menos.")
 		return
-	if float(actor.get("spirituality", 100.0)) < 30.0:
-		_set_message("Espiritualidade insuficiente: são necessários 30 pontos.")
+	var thread_cost: float = 24.0
+	if float(actor.get("spirituality", 100.0)) < thread_cost:
+		_set_message("Espiritualidade insuficiente: são necessários 24 pontos.")
 		return
-	actor["spirituality"] = float(actor.get("spirituality", 100.0)) - 30.0
+	actor["spirituality"] = float(actor.get("spirituality", 100.0)) - thread_cost
 	spirit_thread_targeting = true
 	spirit_thread_time = 0.0
 	_set_message("Fios conectados! Fique perto por 4 segundos para dominar a criatura.")
