@@ -141,13 +141,13 @@ func _process(delta: float) -> void:
 			_set_message("A comida acabou! Seus sobreviventes estão passando fome.")
 		else:
 			_set_message("Um novo dia começou. A colônia consumiu alimentos.")
-	if control_mode and controlled_id == 0:
+	if control_mode and controlled_id >= 0:
 		var direction := move_vector
 		if direction == Vector2.ZERO:
 			direction = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
-		characters[0].pos += direction.normalized() * 155.0 * delta
-		characters[0].pos.x = clamp(characters[0].pos.x, 32.0, WORLD_W - 32.0)
-		characters[0].pos.y = clamp(characters[0].pos.y, 32.0, WORLD_H - 32.0)
+		characters[controlled_id].pos += direction.normalized() * 155.0 * delta
+		characters[controlled_id].pos.x = clamp(characters[controlled_id].pos.x, 32.0, WORLD_W - 32.0)
+		characters[controlled_id].pos.y = clamp(characters[controlled_id].pos.y, 32.0, WORLD_H - 32.0)
 	else:
 		_auto_work(delta)
 	message_time = max(0.0, message_time - delta)
@@ -158,17 +158,23 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _auto_work(delta: float) -> void:
-	for i in range(1, characters.size()):
+	for i in range(characters.size()):
+		if control_mode and i == controlled_id:
+			continue
+		if i == 0 and not control_mode:
+			continue
 		var target := Vector2(680 + i * 34, 610)
 		var p: Vector2 = characters[i].pos
 		if p.distance_to(target) > 18:
 			characters[i].pos = p.move_toward(target, 22.0 * delta)
 
 func _draw() -> void:
+	draw_set_transform(get_viewport_rect().size / 2.0 - camera_pos, 0.0, Vector2.ONE)
 	_draw_world()
 	_draw_trees()
 	_draw_buildings()
 	_draw_characters()
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_world() -> void:
 	draw_rect(Rect2(0,0,WORLD_W,WORLD_H), Color(0.16,0.22,0.17))
@@ -260,6 +266,7 @@ func _handle_world_click(p: Vector2) -> void:
 	for i in range(characters.size()):
 		if characters[i].pos.distance_to(p) < 22:
 			controlled_id = i
+			camera_pos = characters[i].pos
 			for j in range(characters.size()):
 				characters[j].selected = (j == i)
 			_set_message("%s selecionado — função: %s." % [characters[i].name, characters[i].job])
