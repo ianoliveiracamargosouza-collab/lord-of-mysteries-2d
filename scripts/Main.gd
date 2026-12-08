@@ -2,7 +2,7 @@ extends Node2D
 const PlayerScript = preload("res://scripts/Player.gd")
 const EnemyScript = preload("res://scripts/Enemy.gd")
 
-var player: CharacterBody2D
+var player
 var message := "A névoa esconde algo..."
 var message_time := 5.0
 var hud: Label
@@ -54,7 +54,7 @@ func _build_world() -> void:
 	add_child(ground)
 
 func _spawn_enemy(pos: Vector2, kind: String = "shade") -> void:
-	var enemy := CharacterBody2D.new()
+	var enemy = CharacterBody2D.new()
 	enemy.set_script(EnemyScript)
 	enemy.setup(kind)
 	enemy.position = pos
