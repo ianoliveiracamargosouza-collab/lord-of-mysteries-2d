@@ -52,6 +52,7 @@ var skill_action_bar: HBoxContainer
 var equipped_beyonder_skills: Array[String] = []
 var available_beyonder_skills: Array[String] = ["Visão Espiritual", "Investigar", "Adivinhação", "Intuição Espiritual", "Previsão", "Proteção Espiritual", "Golpe Beyonder"]
 var precognition_time := 0.0
+var intuition_warning_cooldown := 0.0
 
 func _ready() -> void:
 	_generate_world()
@@ -290,7 +291,7 @@ func _use_beyonder_skill(skill: String) -> void:
 				loss_of_control = maxf(0.0, loss_of_control - 20.0)
 				_set_message("Uma proteção espiritual estabiliza sua mente. Instabilidade reduzida em 20%.")
 		"Golpe Beyonder":
-			_attack_creature()
+			_beyonder_strike()
 
 func _status_text() -> String:
 	var c: Dictionary = characters[controlled_id] if not characters.is_empty() else {}
@@ -306,6 +307,10 @@ func _process(delta: float) -> void:
 	spiritual_vision_time = maxf(0.0, spiritual_vision_time - delta)
 	spiritual_vision_cooldown = maxf(0.0, spiritual_vision_cooldown - delta)
 	precognition_time = maxf(0.0, precognition_time - delta)
+	intuition_warning_cooldown = maxf(0.0, intuition_warning_cooldown - delta)
+	if equipped_beyonder_skills.has("Intuição Espiritual") and not creature_defeated and intuition_warning_cooldown <= 0.0 and characters[controlled_id].pos.distance_to(creature_pos) < 230.0:
+		intuition_warning_cooldown = 10.0
+		_set_message("Sua Intuição Espiritual alerta: uma presença hostil está próxima!")
 	loss_of_control = maxf(0.0, loss_of_control - delta * 0.12)
 	if loss_of_control >= 100.0 and bool(characters[0].get("beyonder", false)):
 		characters[0].hp = max(1, int(characters[0].hp) - 1)
@@ -574,6 +579,29 @@ func _divination() -> void:
 	loss_of_control = minf(100.0, loss_of_control + 5.0)
 	_set_message("Adivinhação concluída: você previu uma ameaça na floresta. Digestão +12%, instabilidade +5%.")
 
+func _beyonder_strike() -> void:
+	if creature_defeated:
+		_set_message("Não há alvo para seu golpe.")
+		return
+	var actor: Dictionary = characters[controlled_id]
+	if actor.pos.distance_to(creature_pos) > 72.0:
+		_set_message("Aproxime-se da criatura para usar o Golpe Beyonder.")
+		return
+	if float(actor.stamina) < 12.0:
+		_set_message("Estamina insuficiente para o Golpe Beyonder.")
+		return
+	actor.stamina = maxf(0.0, float(actor.stamina) - 12.0)
+	creature_hp -= 35
+	loss_of_control = minf(100.0, loss_of_control + 6.0)
+	if creature_hp <= 0:
+		creature_defeated = true
+		spiritual_fragments += 2
+		investigation_evidence += 1
+		seer_acting = minf(100.0, seer_acting + 10.0)
+		_set_message("Golpe Beyonder derrotou a criatura! Você recebeu fragmentos e evidência.")
+	else:
+		_set_message("Golpe Beyonder acertou! Vida da criatura: %d/60." % creature_hp)
+
 func _attack_creature() -> void:
 	if creature_defeated:
 		_set_message("A criatura já foi derrotada.")
@@ -603,6 +631,8 @@ func _draw_creature() -> void:
 		return
 	draw_circle(creature_pos + Vector2(0, 9), 15.0, Color("#10130f", 0.6))
 	draw_circle(creature_pos, 17.0, Color("#59445f"))
+	if precognition_time > 0.0:
+		draw_arc(creature_pos, 29.0, 0.0, TAU, 32, Color("#f3c96b", 0.95), 3.0)
 	draw_circle(creature_pos + Vector2(-6, -4), 4.0, Color("#d86c8c"))
 	draw_circle(creature_pos + Vector2(6, -4), 4.0, Color("#d86c8c"))
 	draw_string(ThemeDB.fallback_font, creature_pos + Vector2(-25, -25), "Criatura %d/60" % creature_hp, HORIZONTAL_ALIGNMENT_CENTER, 55, 10, Color("#f0d8e4"))
