@@ -403,11 +403,25 @@ func _auto_work(delta: float) -> void:
 		if control_mode and i == controlled_id:
 			continue
 		var actor: Dictionary = characters[i]
-		if int(actor.get("region", 0)) != current_region:
-			continue
 		var task: String = str(actor.get("task", ""))
 		if task == "":
 			actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 5.0 * delta)
+			continue
+		if int(actor.get("region", 0)) != current_region:
+			if bool(actor.resting):
+				actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 5.0 * delta)
+				if float(actor.stamina) >= 70.0:
+					actor.resting = false
+				continue
+			if float(actor.stamina) <= 20.0:
+				actor.resting = true
+				continue
+			actor.work_timer = float(actor.work_timer) + delta
+			if float(actor.work_timer) >= 3.0:
+				actor.work_timer = 0.0
+				var remote_cost: float = 7.0 if bool(actor.beyonder) else 12.0
+				actor.stamina = maxf(0.0, float(actor.stamina) - remote_cost)
+				_yield_resource(task)
 			continue
 		# A tarefa permanece ativa; o colono descansa até recuperar fôlego suficiente.
 		if bool(actor.resting):
@@ -874,8 +888,7 @@ func _zoom_out() -> void:
 func _toggle_control() -> void:
 	control_mode = not control_mode
 	if control_mode:
-		controlled_id = 0
-		_set_message("Você está controlando o protagonista. Use o analógico ou WASD.")
+		_set_message("Você está controlando %s. Use o analógico ou WASD." % str(characters[controlled_id].name))
 	else:
 		move_vector = Vector2.ZERO
 		_set_message("Controle automático ativado. O protagonista voltou à rotina.")
