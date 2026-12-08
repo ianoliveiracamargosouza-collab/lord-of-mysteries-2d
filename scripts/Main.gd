@@ -126,7 +126,7 @@ func _create_ui() -> void:
 	add_child(ui)
 	var top := PanelContainer.new()
 	top.position = Vector2(12, 10)
-	top.custom_minimum_size = Vector2(330, 54)
+	top.custom_minimum_size = Vector2(390, 0)
 	ui.add_child(top)
 	status_label = Label.new()
 	status_label.text = _status_text()
@@ -434,7 +434,7 @@ func _auto_work(delta: float) -> void:
 				actor.work_timer = 0.0
 				var remote_cost: float = 7.0 if bool(actor.beyonder) else 12.0
 				actor.stamina = maxf(0.0, float(actor.stamina) - remote_cost)
-				_yield_resource(task)
+				_yield_resource(task, Vector2.ZERO, {}, int(actor.get("region", current_region)))
 			continue
 		# Na região atual, o personagem caminha até o recurso antes de trabalhar.
 		if bool(actor.resting):
@@ -1103,8 +1103,9 @@ func _assign_collection(kind: String) -> void:
 	collection_panel.visible = false
 	_set_message("%s iniciou a tarefa contínua: %s." % [str(actor.name), kind])
 
-func _yield_resource(kind: String, target: Vector2 = Vector2.ZERO, actor: Dictionary = {}) -> void:
+func _yield_resource(kind: String, target: Vector2 = Vector2.ZERO, actor: Dictionary = {}, region_id: int = -1) -> void:
 	# Cada região possui materiais próprios e nós físicos removidos após a coleta.
+	var yield_region: int = current_region if region_id < 0 else region_id
 	var yields: Dictionary = {}
 	match kind:
 		"madeira":
@@ -1112,7 +1113,7 @@ func _yield_resource(kind: String, target: Vector2 = Vector2.ZERO, actor: Dictio
 		"pedra":
 			yields = {"pedra":2}
 		"comida":
-			yields = {"comida":2 if current_region != 2 else 1, "erva":1 if current_region == 0 else 0, "agua":1 if current_region == 0 else 0}
+			yields = {"comida":2 if yield_region != 2 else 1, "erva":1 if yield_region == 0 else 0, "agua":1 if yield_region == 0 else 0}
 		"sucata":
 			yields = {"sucata":2}
 		"cristal":
