@@ -25,7 +25,7 @@ jobs:
           packages: 'platform-tools'
 
       - name: Install Android export packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.1"
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
       - name: Install Android Gradle build template
         run: |
