@@ -1,7 +1,5 @@
 name: Build Godot game
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
 permissions:
   contents: read
@@ -55,4 +53,4 @@ jobs:
           name: Lord-of-Mysteries-Android-APK
           path: build/LordOfMysteries.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
