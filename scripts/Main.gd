@@ -11,6 +11,9 @@ var current_region := 0
 var region_names: Array[String] = ["Floresta de Tingen", "Vila Abandonada", "Cavernas Sobrenaturais"]
 var region_creature_hp: Array[int] = [60, 85, 110]
 var region_creature_defeated: Array[bool] = [false, false, false]
+var region_creature_respawn_day: Array[int] = [0, 0, 0]
+var region_creature_variant: Array[int] = [0, 0, 0]
+var creature_name := "Lobo Corrompido"
 var region_label: Label
 var region_info_label: Label
 var explored_tiles_by_region: Array = [{}, {}, {}]
@@ -101,9 +104,9 @@ func _generate_world() -> void:
 				trees.append(Vector2(x * TILE + 16, y * TILE + 16))
 			if (x * 23 + y * 11 + seed_offset) % (43 if current_region == 0 else (31 if current_region == 1 else 19)) == 0:
 				rocks.append(Vector2(x * TILE + 16, y * TILE + 16))
-			if (x * 19 + y * 7 + seed_offset) % (37 if current_region == 0 else (29 if current_region == 1 else 23)) == 0:
+			if (x * 19 + y * 7 + seed_offset) % (27 if current_region == 0 else (29 if current_region == 1 else 23)) == 0:
 				bushes.append(Vector2(x * TILE + 16, y * TILE + 16))
-			if current_region == 1 and (x * 13 + y * 29 + seed_offset) % 83 == 0:
+			if current_region == 1 and (x * 13 + y * 29 + seed_offset) % 24 == 0:
 				scrap_nodes.append(Vector2(x * TILE + 16, y * TILE + 16))
 			if current_region == 2 and (x * 31 + y * 17 + seed_offset) % 47 == 0:
 				crystal_nodes.append(Vector2(x * TILE + 16, y * TILE + 16))
@@ -166,13 +169,15 @@ func _create_ui() -> void:
 	zoom_buttons.add_child(zoom_in_button)
 	var previous_region_button := Button.new()
 	previous_region_button.text = "‹"
+	previous_region_button.tooltip_text = "Personagem anterior"
 	previous_region_button.custom_minimum_size = Vector2(38, 40)
-	previous_region_button.pressed.connect(_change_region.bind(-1))
+	previous_region_button.pressed.connect(_cycle_character.bind(-1))
 	zoom_buttons.add_child(previous_region_button)
 	var next_region_button := Button.new()
 	next_region_button.text = "›"
+	next_region_button.tooltip_text = "Próximo personagem"
 	next_region_button.custom_minimum_size = Vector2(38, 40)
-	next_region_button.pressed.connect(_change_region.bind(1))
+	next_region_button.pressed.connect(_cycle_character.bind(1))
 	zoom_buttons.add_child(next_region_button)
 
 	var bottom := PanelContainer.new()
@@ -364,6 +369,7 @@ func _process(delta: float) -> void:
 	if hour >= 24.0:
 		hour -= 24.0
 		day += 1
+		_update_creature_respawns()
 		food = max(0, food - characters.size() * 2)
 		if food == 0:
 			_set_message("A comida acabou! Seus sobreviventes estão passando fome.")
@@ -874,13 +880,7 @@ func _beyonder_strike() -> void:
 	region_creature_hp[current_region] = creature_hp
 	loss_of_control = minf(100.0, loss_of_control + 6.0)
 	if creature_hp <= 0:
-		creature_defeated = true
-		region_creature_defeated[current_region] = true
-		spiritual_fragments += 2
-		creature_essence += 1
-		investigation_evidence += 1
-		seer_acting = minf(100.0, seer_acting + 10.0)
-		_set_message("Golpe Beyonder derrotou a criatura! Você recebeu fragmentos e evidência.")
+		_on_creature_defeated(true)
 	else:
 		_set_message("Golpe Beyonder acertou! Vida da criatura: %d/%d." % [creature_hp, creature_max_hp])
 
@@ -909,16 +909,84 @@ func _attack_creature() -> void:
 	creature_hp = maxi(0, creature_hp - attack_damage)
 	region_creature_hp[current_region] = creature_hp
 	if creature_hp <= 0:
-		creature_defeated = true
-		region_creature_defeated[current_region] = true
-		spiritual_fragments += 2
-		investigation_evidence += 1
-		seer_acting = minf(100.0, seer_acting + 10.0)
-		_set_message("Criatura derrotada! Você obteve 2 fragmentos e uma evidência. Digestão +10%.")
+		_on_creature_defeated(false)
 	else:
 		_set_message("Ataque físico acertou! Criatura: %d/%d de vida." % [creature_hp, creature_max_hp])
 	queue_redraw()
 
+
+func _cycle_character(direction: int) -> void:
+	if characters.is_empty():
+		return
+	var candidates: Array[int] = []
+	for i in range(characters.size()):
+		if int(characters[i].get("region", 0)) == current_region:
+			candidates.append(i)
+	if candidates.size() <= 1:
+		_set_message("Não há outro sobrevivente nesta região para selecionar.")
+		return
+	var current_index: int = candidates.find(controlled_id)
+	if current_index < 0:
+		current_index = 0
+	else:
+		current_index = posmod(current_index + direction, candidates.size())
+	controlled_id = candidates[current_index]
+	for j in range(characters.size()):
+		characters[j]["selected"] = (j == controlled_id)
+	_rebuild_skill_action_bar()
+	if control_mode:
+		move_vector = Vector2.ZERO
+		_set_message("Agora você controla %s." % str(characters[controlled_id].name))
+	else:
+		_set_message("Selecionado: %s — %s." % [str(characters[controlled_id].name), str(characters[controlled_id].job)])
+	if status_label != null:
+		status_label.text = _status_text()
+	queue_redraw()
+
+func _creature_variant_name(region_id: int, variant_id: int) -> String:
+	var variants: Array = [
+		["Lobo Corrompido", "Parasita de Sombra", "Espantalho Vivo"],
+		["Cadáver Errante", "Saqueador Possuído", "Sombra Faminta"],
+		["Rastejante Cristalino", "Aranha de Névoa", "Guardião das Cavernas"]
+	]
+	return str(variants[region_id][posmod(variant_id, 3)])
+
+func _creature_base_hp(region_id: int, variant_id: int) -> int:
+	return [60, 85, 110][region_id] + posmod(variant_id, 3) * 15
+
+func _on_creature_defeated(beyonder_kill: bool) -> void:
+	creature_defeated = true
+	region_creature_defeated[current_region] = true
+	region_creature_hp[current_region] = 0
+	region_creature_respawn_day[current_region] = day + 2
+	region_creature_variant[current_region] = posmod(region_creature_variant[current_region] + 1, 3)
+	spiritual_fragments += 2
+	investigation_evidence += 1
+	seer_acting = minf(100.0, seer_acting + 10.0)
+	var essence_chance: float = 0.70 if current_region == 2 else (0.55 if current_region == 1 else 0.40)
+	if randf() <= essence_chance:
+		creature_essence += 1
+		_set_message("%s derrotado! Essência obtida (%d%% de chance), 2 fragmentos e 1 evidência. Digestão +10%%." % [creature_name, int(essence_chance * 100.0)])
+	else:
+		_set_message("%s derrotado! Não deixou essência desta vez (%d%% de chance). Recebeu 2 fragmentos e 1 evidência." % [creature_name, int(essence_chance * 100.0)])
+	if beyonder_kill:
+		_set_message(message + " Golpe Beyonder confirmado.")
+	if status_label != null:
+		status_label.text = _status_text()
+	queue_redraw()
+
+func _update_creature_respawns() -> void:
+	for region_id in range(region_names.size()):
+		if region_creature_defeated[region_id] and region_creature_respawn_day[region_id] > 0 and day >= region_creature_respawn_day[region_id]:
+			region_creature_defeated[region_id] = false
+			region_creature_hp[region_id] = _creature_base_hp(region_id, region_creature_variant[region_id])
+			if region_id == current_region:
+				creature_defeated = false
+				creature_max_hp = region_creature_hp[region_id]
+				creature_hp = creature_max_hp
+				creature_name = _creature_variant_name(region_id, region_creature_variant[region_id])
+				creature_pos = Vector2(WORLD_W * 0.68, WORLD_H * 0.52)
+			_set_message("Uma nova presença sobrenatural surgiu em %s: %s." % [region_names[region_id], _creature_variant_name(region_id, region_creature_variant[region_id])])
 
 func _update_creature_ai(delta: float) -> void:
 	if creature_defeated:
@@ -969,7 +1037,7 @@ func _draw_creature() -> void:
 	draw_rect(Rect2(creature_pos + Vector2(4, -8), Vector2(5, 4)), Color("#e58c70"))
 	if precognition_time > 0.0:
 		draw_arc(creature_pos, 34.0, 0.0, TAU, 32, Color("#f3c96b", 0.95), 3.0)
-	draw_string(ThemeDB.fallback_font, creature_pos + Vector2(-35, -29), "Criatura", HORIZONTAL_ALIGNMENT_CENTER, 70, 11, Color("#f0d8e4"))
+	draw_string(ThemeDB.fallback_font, creature_pos + Vector2(-65, -29), creature_name, HORIZONTAL_ALIGNMENT_CENTER, 130, 11, Color("#f0d8e4"))
 	draw_rect(Rect2(creature_pos + Vector2(-24, 22), Vector2(48, 5)), Color("#241a20"))
 	draw_rect(Rect2(creature_pos + Vector2(-24, 22), Vector2(48.0 * float(creature_hp) / float(creature_max_hp), 5)), Color("#d45b70"))
 	draw_string(ThemeDB.fallback_font, creature_pos + Vector2(-28, 40), "%d/%d HP" % [creature_hp, creature_max_hp], HORIZONTAL_ALIGNMENT_CENTER, 56, 9, Color("#f0d8e4"))
@@ -995,7 +1063,9 @@ func _change_region(direction: int) -> void:
 	actor["pos"] = Vector2(128.0, WORLD_H * 0.5) if direction > 0 else Vector2(WORLD_W - 128.0, WORLD_H * 0.5)
 	camera_pos = actor.pos
 	creature_pos = Vector2(WORLD_W * 0.68, WORLD_H * 0.52)
-	creature_max_hp = 60 + current_region * 25
+	creature_max_hp = _creature_base_hp(current_region, region_creature_variant[current_region])
+	creature_name = _creature_variant_name(current_region, region_creature_variant[current_region])
+	creature_attack_damage = 7 + current_region * 2 + region_creature_variant[current_region]
 	creature_hp = region_creature_hp[current_region]
 	creature_defeated = region_creature_defeated[current_region]
 	_generate_world()
@@ -1127,7 +1197,7 @@ func _yield_resource(kind: String, target: Vector2 = Vector2.ZERO, actor: Dictio
 		"pedra":
 			yields = {"pedra":2}
 		"comida":
-			yields = {"comida":2 if yield_region != 2 else 1, "erva":1 if yield_region == 0 else 0, "agua":1 if yield_region == 0 else 0}
+			yields = {"comida":2 if yield_region != 2 else 1, "erva":(1 if randf() < 0.65 else 0) if yield_region == 0 else 0, "agua":(1 if randf() < 0.60 else 0) if yield_region == 0 else 0}
 		"sucata":
 			yields = {"sucata":2}
 		"cristal":
