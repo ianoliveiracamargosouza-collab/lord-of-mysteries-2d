@@ -38,6 +38,9 @@ var collection_panel: PanelContainer
 var formula_discovered := false
 var lab_unlocked := false
 var potion_brewed := false
+var moon_herb := 0
+var clean_water := 0
+var creature_essence := 0
 var ui: CanvasLayer
 var status_label: Label
 var mode_button: Button
@@ -179,6 +182,7 @@ func _create_ui() -> void:
 	_add_button(actions, "Construir", _cycle_build)
 	_add_button(actions, "Coletar", _gather)
 	_add_button(actions, "Pesquisar", _research)
+	_add_button(actions, "Caderno", _open_formula_notebook)
 	_add_button(actions, "Beyonder", _toggle_beyonder_panel)
 	_add_button(actions, "Atacar", _attack_creature)
 	skill_action_bar = HBoxContainer.new()
@@ -320,7 +324,7 @@ func _status_text() -> String:
 	var stamina_text := ""
 	if not c.is_empty():
 		stamina_text = "\nEstamina %d/%d  •  %s" % [int(c.stamina), int(c.max_stamina), "Beyonder" if c.beyonder else "Humano"]
-	return "Dia %d  •  %02d:00\nMadeira %d   Comida %d   Pedra %d%s\nFragmentos espirituais: %d  •  Evidências: %d\nDigestão da poção: %d%%  •  Controle: %d%%" % [day, int(hour), wood, food, stone, stamina_text, spiritual_fragments, investigation_evidence, int(seer_acting), int(100.0 - loss_of_control)]
+	return "Dia %d  •  %02d:00\nMadeira %d   Comida %d   Pedra %d%s\nErva-da-lua %d  •  Água limpa %d  •  Essência %d\nFragmentos espirituais: %d  •  Evidências: %d\nDigestão da poção: %d%%  •  Controle: %d%%" % [day, int(hour), wood, food, stone, stamina_text, moon_herb, clean_water, creature_essence, spiritual_fragments, investigation_evidence, int(seer_acting), int(100.0 - loss_of_control)]
 
 func _process(delta: float) -> void:
 	if control_mode and controlled_id >= 0:
@@ -675,9 +679,10 @@ func _try_collect_spiritual_clue(p: Vector2) -> bool:
 			discovered_spiritual_clues.append(clue)
 			spiritual_fragments += 1
 			investigation_evidence += 1
+			moon_herb += 1
 			tracked_clue = Vector2(-1, -1)
 			seer_acting = minf(100.0, seer_acting + 3.0)
-			_set_message("Vestígio coletado! Você obteve um fragmento espiritual e uma evidência para pesquisar a próxima poção. Digestão +3%%.")
+			_set_message("Rastro investigado: +1 fragmento espiritual, +1 evidência e +1 Erva-da-lua. Digestão +3%.")
 			return true
 	return false
 
@@ -759,6 +764,7 @@ func _beyonder_strike() -> void:
 		creature_defeated = true
 		region_creature_defeated[current_region] = true
 		spiritual_fragments += 2
+		creature_essence += 1
 		investigation_evidence += 1
 		seer_acting = minf(100.0, seer_acting + 10.0)
 		_set_message("Golpe Beyonder derrotou a criatura! Você recebeu fragmentos e evidência.")
@@ -967,14 +973,29 @@ func _assign_collection(kind: String) -> void:
 	_set_message("%s vai coletar %s." % [characters[controlled_id].name, kind])
 
 func _yield_resource(kind: String) -> void:
-	# Pontos de coleta permanecem no mapa e produzem enquanto a tarefa estiver ativa.
+	# A coleta de alimentos também encontra ervas e água potável.
 	if kind == "madeira":
 		wood += 3
 	elif kind == "pedra":
 		stone += 2
 	else:
 		food += 2
+		moon_herb += 1
+		clean_water += 1
 	status_label.text = _status_text()
+
+func _open_formula_notebook() -> void:
+	var formula_state := "DESCONHECIDA"
+	if formula_discovered:
+		formula_state = "DESCOBERTA"
+	var lab_state := "bloqueado"
+	if lab_unlocked:
+		lab_state = "liberado para construção"
+	var potion_state := "não preparada"
+	if potion_brewed:
+		potion_state = "pronta para consumo"
+	var note := "CADERNO DE FÓRMULAS\nVidente — Sequência 9: %s\nLaboratório: %s\nPoção: %s\n\nReceita experimental do jogo:\n2 Ervas-da-lua + 1 Água limpa + 1 Essência de criatura.\n\nErvas e água: tarefa Buscar alimentos.\nEssência: criatura sobrenatural derrotada.\n\nEsta receita é adaptação de gameplay, não receita canônica confirmada." % [formula_state, lab_state, potion_state]
+	_set_message(note)
 
 func _research() -> void:
 	if not formula_discovered:
@@ -994,13 +1015,14 @@ func _research() -> void:
 		lab_unlocked = true
 		_set_message("Projeto do laboratório desbloqueado! Selecione Construir e coloque-o em um terreno livre.")
 	elif not potion_brewed:
-		if food < 3 or stone < 2:
-			_set_message("No laboratório: faltam 3 alimentos e 2 pedras como reagentes iniciais.")
+		if moon_herb < 2 or clean_water < 1 or creature_essence < 1:
+			_set_message("Faltam ingredientes. Receita: 2 Ervas-da-lua, 1 Água limpa e 1 Essência de criatura. Veja o Caderno.")
 			return
-		food -= 3
-		stone -= 2
+		moon_herb -= 2
+		clean_water -= 1
+		creature_essence -= 1
 		potion_brewed = true
-		_set_message("Poção de Vidente preparada! Pesquise novamente para consumi-la.")
+		_set_message("Poção de Vidente preparada no laboratório! Pesquise novamente para consumi-la.")
 	else:
 		potion_brewed = false
 		characters[0].beyonder = true
