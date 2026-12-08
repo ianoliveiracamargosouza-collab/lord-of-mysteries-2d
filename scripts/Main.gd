@@ -411,8 +411,16 @@ func _build_beyonder_panel() -> void:
 		passive_body.text = "PASSIVAS: Memória de Aparência — memoriza rostos e vozes observados; Controle Corporal — equilíbrio, flexibilidade e movimentos precisos."
 	elif sequence_number == 5:
 		passive_body.text = "PASSIVAS: Percepção dos Fios — percebe seres vivos próximos; Controle Preciso — mantém uma marionete com menor esforço espiritual."
-	else:
+	elif sequence_number == 4:
 		passive_body.text = "PASSIVAS: Corpo Bizarro — 35% menos dano recebido e movimentos 15% mais rápidos; Fios Ampliados — até 3 marionetes, maior alcance e controle mais econômico."
+	elif sequence_number == 3:
+		passive_body.text = "PASSIVAS: Arquivo Histórico — registra até 8 criaturas derrotadas; Conhecimento do Passado — projeções históricas recebem mais tempo e poder."
+	elif sequence_number == 2:
+		passive_body.text = "PASSIVAS: Acúmulo de Desejos — derrotar ameaças acumula desejos; Corpo de Milagre — seus milagres restauram vida e espiritualidade."
+	elif sequence_number == 1:
+		passive_body.text = "PASSIVAS: Conhecimento dos Mistérios — percebe ameaças sobrenaturais; Corpo Espiritual Elevado — reduz muito o dano recebido."
+	else:
+		passive_body.text = "PASSIVAS DIVINAS: Autoridade da Enganação — confunde os sentidos; Autoridade do Mistério — reduz o dano recebido e fortalece projeções e marionetes."
 	passive_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(passive_body)
 	var acting_status := Label.new()
@@ -421,6 +429,10 @@ func _build_beyonder_panel() -> void:
 	elif sequence_number == 7: acting_value = magician_acting
 	elif sequence_number == 6: acting_value = marionettist_acting
 	elif sequence_number == 5: acting_value = bizarro_acting
+	elif sequence_number == 4: acting_value = scholar_acting
+	elif sequence_number == 3: acting_value = miracle_acting
+	elif sequence_number == 2: acting_value = attendant_acting
+	elif sequence_number == 1: acting_value = fool_acting
 	acting_status.text = "Digestão da sequência atual: %d%%." % int(acting_value)
 	acting_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(acting_status)
@@ -2259,7 +2271,8 @@ func _summon_historical_projection() -> void:
 		_set_message("Você já mantém o limite de projeções ativas."); return
 	actor["spirituality"] = float(actor.get("spirituality", 100.0)) - 35.0
 	var record: Dictionary = historical_records.back()
-	historical_projections.append({"name":str(record.get("name", "Eco Histórico")), "pos":actor.pos + Vector2(35, 20), "time":18.0, "hp":45, "cooldown":0.0, "damage":14 if int(actor.get("sequence", 10)) > 0 else 28, "region":current_region, "decoy":false})
+	var projection_duration: float = 24.0 if int(actor.get("sequence", 10)) == 0 else 18.0
+	historical_projections.append({"name":str(record.get("name", "Eco Histórico")), "pos":actor.pos + Vector2(35, 20), "time":projection_duration, "hp":45, "cooldown":0.0, "damage":14 if int(actor.get("sequence", 10)) > 0 else 28, "region":current_region, "decoy":false})
 	historical_projection_cooldown = 16.0
 	_set_message("Você trouxe uma projeção histórica de %s." % str(record.get("name", "uma criatura")))
 
@@ -2363,7 +2376,7 @@ func _perform_divine_miracle() -> void:
 		_set_message("Milagre Divino exige a Sequência 0, cinco desejos e recarga disponível."); return
 	accumulated_wishes -= 5
 	actor["hp"] = int(actor.get("max_hp", 100))
-	actor["spirituality"] = 300.0
+	actor["spirituality"] = 900.0
 	actor["downed"] = false
 	if not creature_defeated:
 		creature_hp = maxi(0, creature_hp - 150)
