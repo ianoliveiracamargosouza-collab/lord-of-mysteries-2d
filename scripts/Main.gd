@@ -390,8 +390,10 @@ func _build_beyonder_panel() -> void:
 		passive_body.text = "PASSIVAS: Esquiva Instintiva — 20% de chance de desviar; Agilidade Sobrenatural — mais velocidade e menos gasto de estamina."
 	elif sequence_number == 7:
 		passive_body.text = "PASSIVAS: Corpo de Mágico — controle corporal superior; Reflexos Aprimorados — reação e esquiva melhores."
-	else:
+	elif sequence_number == 6:
 		passive_body.text = "PASSIVAS: Memória de Aparência — memoriza rostos e vozes observados; Controle Corporal — equilíbrio, flexibilidade e movimentos precisos."
+	else:
+		passive_body.text = "PASSIVAS: Percepção dos Fios — percebe seres vivos próximos; Controle Preciso — mantém marionetes com menor esforço espiritual."
 	passive_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(passive_body)
 	var acting_status := Label.new()
@@ -2001,6 +2003,7 @@ func _update_marionettes(delta: float) -> void:
 		var puppet: Dictionary = marionettes[i]
 		if int(puppet.get("region", 0)) != current_region:
 			continue
+		puppet["attack_cooldown"] = maxf(0.0, float(puppet.get("attack_cooldown", 0.0)) - delta)
 		var actor_pos: Vector2 = characters[controlled_id].pos
 		if str(puppet.get("mode", "seguir")) == "atacar" and not creature_defeated:
 			if puppet.pos.distance_to(creature_pos) > 48.0:
