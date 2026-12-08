@@ -344,6 +344,7 @@ func _status_text() -> String:
 func _process(delta: float) -> void:
 	if control_mode and controlled_id >= 0:
 		camera_pos = camera_pos.lerp(characters[controlled_id].pos, min(1.0, delta * 4.0))
+	_clamp_camera()
 	hour += delta * 0.18
 	spiritual_vision_time = maxf(0.0, spiritual_vision_time - delta)
 	spiritual_vision_cooldown = maxf(0.0, spiritual_vision_cooldown - delta)
@@ -855,12 +856,19 @@ func _draw_region_exit() -> void:
 		draw_rect(Rect2(return_pos + Vector2(-16, -28), Vector2(32, 56)), Color("#18251f"))
 		draw_string(ThemeDB.fallback_font, return_pos + Vector2(-55, 52), "← REGIÃO ANTERIOR", HORIZONTAL_ALIGNMENT_CENTER, 110, 10, Color("#e8d4a4"))
 
+func _clamp_camera() -> void:
+	var half_view: Vector2 = get_viewport_rect().size / (2.0 * maxf(zoom_level, 0.1))
+	camera_pos.x = clampf(camera_pos.x, half_view.x, WORLD_W - half_view.x)
+	camera_pos.y = clampf(camera_pos.y, half_view.y, WORLD_H - half_view.y)
+
 func _zoom_in() -> void:
 	zoom_level = min(1.5, zoom_level + 0.1)
+	_clamp_camera()
 	queue_redraw()
 
 func _zoom_out() -> void:
 	zoom_level = max(0.75, zoom_level - 0.1)
+	_clamp_camera()
 	queue_redraw()
 
 func _toggle_control() -> void:
