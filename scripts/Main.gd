@@ -395,6 +395,17 @@ func _auto_work(delta: float) -> void:
 		actor["working"] = false
 		actor["moving"] = false
 		var task: String = str(actor.get("task", ""))
+		var carried: Dictionary = actor.get("cargo", {})
+		if task == "" and _cargo_total(carried) > 0:
+			var return_depot: Vector2 = _storage_position(int(actor.get("region", current_region)), actor.pos)
+			if actor.pos.distance_to(return_depot) > 24.0:
+				actor["moving"] = true
+				actor["facing"] = (return_depot - actor.pos).normalized()
+				actor.pos = actor.pos.move_toward(return_depot, 82.0 * delta)
+			else:
+				_deposit_cargo(actor)
+			actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 2.0 * delta)
+			continue
 		if task == "":
 			actor.stamina = minf(float(actor.max_stamina), float(actor.stamina) + 5.0 * delta)
 			continue
@@ -428,7 +439,7 @@ func _auto_work(delta: float) -> void:
 		var cargo: Dictionary = actor.get("cargo", {})
 		var cargo_total: int = _cargo_total(cargo)
 		if cargo_total > 0 and (cargo_total >= 6 or nodes.is_empty()):
-			var depot: Vector2 = _storage_position(int(actor.get("region", current_region)))
+			var depot: Vector2 = _storage_position(int(actor.get("region", current_region)), actor.pos)
 			if actor.pos.distance_to(depot) > 24.0:
 				actor["moving"] = true
 				actor["facing"] = (depot - actor.pos).normalized()
@@ -661,6 +672,11 @@ func _draw_characters() -> void:
 		if c.id == controlled_id:
 			draw_arc(p, 18, 0, TAU, 32, Color("#f2c96c"), 2.5)
 		draw_string(ThemeDB.fallback_font, p + Vector2(-76, -25), _character_title(c), HORIZONTAL_ALIGNMENT_CENTER, 152, 11, Color("#f1e9d6"))
+		var carried_amount: int = _cargo_total(c.get("cargo", {}))
+		if carried_amount > 0:
+			draw_rect(Rect2(p + Vector2(7, -7), Vector2(7, 9)), Color("#8c6038"))
+			draw_line(p + Vector2(8, -4), p + Vector2(13, 1), Color("#d0a36b"), 2.0)
+			draw_string(ThemeDB.fallback_font, p + Vector2(12, 17), str(carried_amount), HORIZONTAL_ALIGNMENT_LEFT, 18, 9, Color("#f1d29a"))
 		var current_task: String = str(c.get("task", ""))
 		if current_task != "":
 			draw_string(ThemeDB.fallback_font, p + Vector2(-22, 27), "∞ " + current_task, HORIZONTAL_ALIGNMENT_CENTER, 60, 9, Color("#e6d49a"))
@@ -1081,7 +1097,7 @@ func _storage_capacity() -> int:
 			capacity += warehouse_capacity
 	return capacity
 
-func _storage_position(region_id: int) -> Vector2:
+func _storage_position(region_id: int, from_pos: Vector2) -> Vector2:
 	var chosen := Vector2(704, 544)
 	var nearest := INF
 	for building in buildings:
@@ -1089,7 +1105,7 @@ func _storage_position(region_id: int) -> Vector2:
 			continue
 		if str(building.get("kind", "")) != "Abrigo" and str(building.get("kind", "")) != "Armazém":
 			continue
-		var distance: float = building.pos.distance_to(characters[0].pos) if not characters.is_empty() else 0.0
+		var distance: float = building.pos.distance_to(from_pos)
 		if distance < nearest:
 			nearest = distance
 			chosen = building.pos + Vector2(0, building.size.y * 0.5 + 22)
