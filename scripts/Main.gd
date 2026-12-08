@@ -83,11 +83,11 @@ func _generate_world() -> void:
 	for y in range(3, MAP_H - 3):
 		for x in range(3, MAP_W - 3):
 			var seed_offset: int = current_region * 41
-			if (x * 17 + y * 31 + seed_offset) % (12 if current_region == 0 else 10) == 0 and not (current_region == 0 and x > 16 and x < 28 and y > 10 and y < 21):
+			if (x * 17 + y * 31 + seed_offset) % (12 if current_region == 0 else (28 if current_region == 1 else 999999)) == 0 and not (current_region == 0 and x > 16 and x < 28 and y > 10 and y < 21):
 				trees.append(Vector2(x * TILE + 16, y * TILE + 16))
-			if (x * 23 + y * 11 + seed_offset) % (43 if current_region == 0 else 31) == 0:
+			if (x * 23 + y * 11 + seed_offset) % (43 if current_region == 0 else (31 if current_region == 1 else 19)) == 0:
 				rocks.append(Vector2(x * TILE + 16, y * TILE + 16))
-			if (x * 19 + y * 7 + seed_offset) % (37 if current_region == 0 else 29) == 0:
+			if (x * 19 + y * 7 + seed_offset) % (37 if current_region == 0 else (29 if current_region == 1 else 23)) == 0:
 				bushes.append(Vector2(x * TILE + 16, y * TILE + 16))
 	if characters.is_empty():
 		characters = [
@@ -452,7 +452,8 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_world() -> void:
-	draw_rect(Rect2(0, 0, WORLD_W, WORLD_H), Color("#17251b"))
+	var map_background: Color = Color("#17251b") if current_region == 0 else (Color("#29271f") if current_region == 1 else Color("#1b242d"))
+	draw_rect(Rect2(0, 0, WORLD_W, WORLD_H), map_background)
 	var grass: Array[Color] = [Color("#243b28"), Color("#293f2c"), Color("#203625"), Color("#2d432e"), Color("#263a29")]
 	var view_size: Vector2 = get_viewport_rect().size / maxf(zoom_level, 0.1)
 	var min_x: int = maxi(0, int(floor((camera_pos.x - view_size.x * 0.5) / TILE)) - 2)
@@ -478,13 +479,14 @@ func _draw_world() -> void:
 			draw_rect(Rect2(tile_pos + Vector2(sx, sy), Vector2(2, 2)), Color("#526345", 0.55))
 			if posmod(x * 11 + y * 23, 9) == 0:
 				draw_line(tile_pos + Vector2(8, 25), tile_pos + Vector2(11, 19), Color("#65744a", 0.8), 2.0)
-	# Clareira irregular do primeiro abrigo.
-	var clearing := PackedVector2Array([Vector2(540, 420), Vector2(610, 390), Vector2(790, 402), Vector2(870, 470), Vector2(860, 650), Vector2(770, 690), Vector2(570, 670), Vector2(520, 570)])
-	draw_colored_polygon(clearing, Color("#596044", 0.38))
-	# Trilha de terra que liga o abrigo à margem.
-	draw_line(Vector2(748, 560), Vector2(700, 470), Color("#594b32"), 25.0)
-	draw_line(Vector2(700, 470), Vector2(650, 390), Color("#594b32"), 21.0)
-	draw_line(Vector2(748, 560), Vector2(700, 470), Color("#8b7650", 0.55), 2.0)
+	if current_region == 0:
+		# Clareira irregular do primeiro abrigo.
+		var clearing := PackedVector2Array([Vector2(540, 420), Vector2(610, 390), Vector2(790, 402), Vector2(870, 470), Vector2(860, 650), Vector2(770, 690), Vector2(570, 670), Vector2(520, 570)])
+		draw_colored_polygon(clearing, Color("#596044", 0.38))
+		# Trilha de terra que liga o abrigo à margem.
+		draw_line(Vector2(748, 560), Vector2(700, 470), Color("#594b32"), 25.0)
+		draw_line(Vector2(700, 470), Vector2(650, 390), Color("#594b32"), 21.0)
+		draw_line(Vector2(748, 560), Vector2(700, 470), Color("#8b7650", 0.55), 2.0)
 	# Rio sinuoso exclusivo da floresta inicial.
 	if current_region == 0:
 		for x in range(MAP_W):
