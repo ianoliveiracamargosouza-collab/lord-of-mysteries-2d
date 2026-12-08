@@ -90,6 +90,20 @@ var clown_acting := 0.0
 var magician_acting := 0.0
 var marionettist_acting := 0.0
 var bizarro_acting := 0.0
+var scholar_acting := 0.0
+var miracle_acting := 0.0
+var attendant_acting := 0.0
+var fool_acting := 0.0
+var accumulated_wishes := 0
+var historical_records: Array[Dictionary] = []
+var historical_projections: Array[Dictionary] = []
+var historical_projection_cooldown := 0.0
+var self_projection_cooldown := 0.0
+var miracle_cooldown := 0.0
+var spirit_passage_cooldown := 0.0
+var divine_miracle_cooldown := 0.0
+var authority_time := 0.0
+var spirit_passage_time := 0.0
 var remote_puppet_mode := false
 var puppet_swap_cooldown := 0.0
 var spirit_thread_targeting := false
@@ -479,6 +493,20 @@ func _use_beyonder_skill(skill: String) -> void:
 			_swap_with_marionette()
 		"Controle Remoto":
 			_toggle_remote_puppet_control()
+		"Projeção Histórica":
+			_summon_historical_projection()
+		"Projeção de Si Mesmo":
+			_summon_self_projection()
+		"Concessão de Desejo":
+			_grant_wish()
+		"Milagre":
+			_perform_miracle()
+		"Passagem Espiritual":
+			_open_spirit_passage()
+		"Projeção de Autoridade":
+			_project_authority()
+		"Milagre Divino":
+			_perform_divine_miracle()
 
 func _sequence_title(sequence_number: int) -> String:
 	match sequence_number:
@@ -488,6 +516,10 @@ func _sequence_title(sequence_number: int) -> String:
 		6: return "Sem Rosto"
 		5: return "Marionetista"
 		4: return "Feiticeiro Bizarro"
+		3: return "Scholar of Yore"
+		2: return "Invocador de Milagres"
+		1: return "Atendente dos Mistérios"
+		0: return "O Tolo"
 	return "Desconhecida"
 
 func _skills_for_sequence(sequence_number: int) -> Array[String]:
@@ -505,6 +537,17 @@ func _skills_for_sequence(sequence_number: int) -> Array[String]:
 	if sequence_number <= 4:
 		result.append("Troca de Marionete")
 		result.append("Controle Remoto")
+	if sequence_number <= 3:
+		result.append("Projeção Histórica")
+		result.append("Projeção de Si Mesmo")
+	if sequence_number <= 2:
+		result.append("Concessão de Desejo")
+		result.append("Milagre")
+	if sequence_number <= 1:
+		result.append("Passagem Espiritual")
+		result.append("Projeção de Autoridade")
+	if sequence_number <= 0:
+		result.append("Milagre Divino")
 	return result
 
 func _cast_flame_circle() -> void:
@@ -538,9 +581,10 @@ func _status_text() -> String:
 		stamina_text = "\nEstamina %d/%d  •  %s" % [int(c.stamina), int(c.max_stamina), "Beyonder" if c.beyonder else "Humano"]
 	var disguise_text := ""
 	var puppet_text := "\nMarionetes: %d  •  Ordem: %s" % [marionettes.size(), "Atacar" if marionette_control_mode else "Seguir"] if not marionettes.is_empty() else ""
+	var ascension_text := "\nDesejos: %d  •  Registros históricos: %d  •  Projeções: %d" % [accumulated_wishes, historical_records.size(), historical_projections.size()] if not c.is_empty() and bool(c.get("beyonder", false)) and int(c.get("sequence", 10)) <= 3 else ""
 	if active_disguise != "":
 		disguise_text = "\nIdentidade: %s  •  Suspeita: %d%%" % [active_disguise, int(disguise_suspicion)]
-	return ("Dia %d  •  %02d:00  •  Sobreviventes %d\nMadeira %d   Comida %d   Pedra %d%s\nSucata %d   Cristal %d\nEstoque %d/%d  •  Erva %d  •  Água %d  •  Essência %d\nFragmentos: %d  •  Evidências: %d\nDigestão: %d%%  •  Controle: %d%%" % [day, int(hour), characters.size(), wood, food, stone, stamina_text, scrap, crystal, _stored_total(), _storage_capacity(), moon_herb, clean_water, creature_essence, spiritual_fragments, investigation_evidence, int(seer_acting), int(100.0 - loss_of_control)]) + disguise_text + puppet_text
+	return ("Dia %d  •  %02d:00  •  Sobreviventes %d\nMadeira %d   Comida %d   Pedra %d%s\nSucata %d   Cristal %d\nEstoque %d/%d  •  Erva %d  •  Água %d  •  Essência %d\nFragmentos: %d  •  Evidências: %d\nDigestão: %d%%  •  Controle: %d%%" % [day, int(hour), characters.size(), wood, food, stone, stamina_text, scrap, crystal, _stored_total(), _storage_capacity(), moon_herb, clean_water, creature_essence, spiritual_fragments, investigation_evidence, int(seer_acting), int(100.0 - loss_of_control)]) + disguise_text + puppet_text + ascension_text
 
 func _process(delta: float) -> void:
 	if control_mode and controlled_id >= 0:
@@ -549,6 +593,14 @@ func _process(delta: float) -> void:
 	hour += delta * 0.18
 	spiritual_vision_time = maxf(0.0, spiritual_vision_time - delta)
 	flame_circle_time = maxf(0.0, flame_circle_time - delta)
+	historical_projection_cooldown = maxf(0.0, historical_projection_cooldown - delta)
+	self_projection_cooldown = maxf(0.0, self_projection_cooldown - delta)
+	miracle_cooldown = maxf(0.0, miracle_cooldown - delta)
+	spirit_passage_cooldown = maxf(0.0, spirit_passage_cooldown - delta)
+	divine_miracle_cooldown = maxf(0.0, divine_miracle_cooldown - delta)
+	authority_time = maxf(0.0, authority_time - delta)
+	spirit_passage_time = maxf(0.0, spirit_passage_time - delta)
+	_update_historical_projections(delta)
 	spirit_thread_cooldown = maxf(0.0, spirit_thread_cooldown - delta)
 	puppet_swap_cooldown = maxf(0.0, puppet_swap_cooldown - delta)
 	if spirit_thread_targeting and not creature_defeated:
@@ -737,6 +789,7 @@ func _draw() -> void:
 	_draw_characters()
 	_draw_world_npcs()
 	_draw_marionettes()
+	_draw_historical_projections()
 	_draw_spiritual_clues()
 	_draw_region_exit()
 	_draw_creature()
@@ -1253,6 +1306,14 @@ func _on_creature_defeated(beyonder_kill: bool) -> void:
 		elif int(characters[controlled_id].get("sequence", 9)) == 7: magician_acting = minf(100.0, magician_acting + 10.0)
 		elif int(characters[controlled_id].get("sequence", 9)) == 6: marionettist_acting = minf(100.0, marionettist_acting + 10.0)
 		elif int(characters[controlled_id].get("sequence", 9)) == 5: bizarro_acting = minf(100.0, bizarro_acting + 10.0)
+		elif int(characters[controlled_id].get("sequence", 9)) == 4: scholar_acting = minf(100.0, scholar_acting + 12.0)
+		elif int(characters[controlled_id].get("sequence", 9)) == 3: miracle_acting = minf(100.0, miracle_acting + 12.0)
+		elif int(characters[controlled_id].get("sequence", 9)) == 2: attendant_acting = minf(100.0, attendant_acting + 12.0)
+		elif int(characters[controlled_id].get("sequence", 9)) == 1: fool_acting = minf(100.0, fool_acting + 12.0)
+		if int(characters[controlled_id].get("sequence", 9)) <= 2:
+			accumulated_wishes = mini(12, accumulated_wishes + 1)
+		if int(characters[controlled_id].get("sequence", 9)) <= 3:
+			_add_historical_record(creature_name)
 	var essence_chance: float = 0.70 if current_region == 2 else (0.55 if current_region == 1 else 0.40)
 	if first_fallen_beyonder:
 		_set_message("O Beyonder Descontrolado caiu. Ele deixou uma MOCHILA no chão. Aproxime-se e toque nela para examinar o conteúdo.")
@@ -1921,6 +1982,18 @@ func _open_npc_interaction(npc_index: int) -> void:
 		elif int(characters[controlled_id].get("sequence", 10)) == 5:
 			mentor_button.text = "Pedir poção — Sequência 4"
 			mentor_button.pressed.connect(_mentor_sequence_four)
+		elif int(characters[controlled_id].get("sequence", 10)) == 4:
+			mentor_button.text = "Pedir poção — Sequência 3"
+			mentor_button.pressed.connect(_mentor_sequence_three)
+		elif int(characters[controlled_id].get("sequence", 10)) == 3:
+			mentor_button.text = "Pedir poção — Sequência 2"
+			mentor_button.pressed.connect(_mentor_sequence_two)
+		elif int(characters[controlled_id].get("sequence", 10)) == 2:
+			mentor_button.text = "Pedir poção — Sequência 1"
+			mentor_button.pressed.connect(_mentor_sequence_one)
+		elif int(characters[controlled_id].get("sequence", 10)) == 1:
+			mentor_button.text = "Ascender — Sequência 0"
+			mentor_button.pressed.connect(_mentor_sequence_zero)
 		else:
 			mentor_button.text = "Você já recebeu minha orientação"
 		content.add_child(mentor_button)
@@ -2158,6 +2231,207 @@ func _mentor_sequence_four() -> void:
 	_set_message("Poção de Feiticeiro Bizarro — Sequência 4 consumida! Agora você pode manter até 3 marionetes e trocar de lugar com elas.")
 	if status_label != null:
 		status_label.text = _status_text()
+
+func _add_historical_record(record_name: String) -> void:
+	if record_name == "":
+		return
+	for record in historical_records:
+		if str(record.get("name", "")) == record_name:
+			return
+	historical_records.append({"name":record_name, "power":1.0})
+	if historical_records.size() > 8:
+		historical_records.pop_front()
+
+func _summon_historical_projection() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	if int(actor.get("sequence", 10)) > 3:
+		_set_message("Projeção Histórica exige a Sequência 3 — Scholar of Yore."); return
+	if historical_projection_cooldown > 0.0 or historical_records.is_empty():
+		_set_message("Sem registros disponíveis ou habilidade em recarga."); return
+	if float(actor.get("spirituality", 100.0)) < 35.0:
+		_set_message("A projeção histórica custa 35 de espiritualidade."); return
+	if historical_projections.size() >= (4 if int(actor.get("sequence", 10)) == 0 else 2):
+		_set_message("Você já mantém o limite de projeções ativas."); return
+	actor["spirituality"] = float(actor.get("spirituality", 100.0)) - 35.0
+	var record: Dictionary = historical_records.back()
+	historical_projections.append({"name":str(record.get("name", "Eco Histórico")), "pos":actor.pos + Vector2(35, 20), "time":18.0, "hp":45, "cooldown":0.0, "damage":14 if int(actor.get("sequence", 10)) > 0 else 28, "region":current_region, "decoy":false})
+	historical_projection_cooldown = 16.0
+	_set_message("Você trouxe uma projeção histórica de %s." % str(record.get("name", "uma criatura")))
+
+func _summon_self_projection() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	if int(actor.get("sequence", 10)) > 3:
+		_set_message("Projeção de Si Mesmo exige a Sequência 3."); return
+	if self_projection_cooldown > 0.0 or float(actor.get("spirituality", 100.0)) < 25.0:
+		_set_message("Projeção de Si Mesmo está em recarga ou falta espiritualidade."); return
+	actor["spirituality"] = float(actor.get("spirituality", 100.0)) - 25.0
+	historical_projections.append({"name":"Eco de Você", "pos":actor.pos + Vector2(55, 0), "time":10.0, "hp":35, "cooldown":0.0, "damage":0, "region":current_region, "decoy":true})
+	self_projection_cooldown = 20.0
+	_set_message("Uma cópia sua surgiu e atrai a atenção da criatura.")
+
+func _update_historical_projections(delta: float) -> void:
+	for i in range(historical_projections.size() - 1, -1, -1):
+		var projection: Dictionary = historical_projections[i]
+		projection["time"] = float(projection.get("time", 0.0)) - delta
+		projection["cooldown"] = maxf(0.0, float(projection.get("cooldown", 0.0)) - delta)
+		if int(projection.get("region", -1)) == current_region and not creature_defeated:
+			if bool(projection.get("decoy", false)):
+				projection["pos"] = projection.pos.move_toward(creature_pos + Vector2(48, 0), 90.0 * delta)
+			elif projection.pos.distance_to(creature_pos) > 48.0:
+				projection["pos"] = projection.pos.move_toward(creature_pos, 100.0 * delta)
+			elif float(projection.get("cooldown", 0.0)) <= 0.0:
+				projection["cooldown"] = 1.2
+				creature_hp = maxi(0, creature_hp - int(projection.get("damage", 14)))
+				region_creature_hp[current_region] = creature_hp
+				if creature_hp <= 0:
+					_on_creature_defeated(false)
+		if float(projection.get("time", 0.0)) <= 0.0:
+			historical_projections.remove_at(i)
+		else:
+			historical_projections[i] = projection
+
+func _draw_historical_projections() -> void:
+	for projection in historical_projections:
+		if int(projection.get("region", -1)) != current_region:
+			continue
+		var p: Vector2 = projection.pos
+		var tint: Color = Color("#b5a2df", 0.62) if bool(projection.get("decoy", false)) else Color("#8fc6d8", 0.78)
+		draw_circle(p + Vector2(0, 8), 14.0, Color("#11131b", 0.4))
+		draw_rect(Rect2(p + Vector2(-9, -12), Vector2(18, 25)), tint)
+		draw_circle(p + Vector2(0, -18), 8.0, tint)
+		draw_string(ThemeDB.fallback_font, p + Vector2(-52, -30), str(projection.get("name", "Eco")), HORIZONTAL_ALIGNMENT_CENTER, 104, 9, Color("#d9d2ed"))
+
+func _grant_wish() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	if int(actor.get("sequence", 10)) > 2:
+		_set_message("Concessão de Desejo exige a Sequência 2."); return
+	if accumulated_wishes < 1 or miracle_cooldown > 0.0:
+		_set_message("Você precisa acumular um desejo e aguardar a recarga."); return
+	accumulated_wishes -= 1
+	actor["hp"] = mini(int(actor.get("max_hp", 100)), int(actor.get("hp", 100)) + 45)
+	actor["spirituality"] = minf(300.0, float(actor.get("spirituality", 100.0)) + 45.0)
+	actor["downed"] = false
+	miracle_cooldown = 12.0
+	_set_message("Desejo concedido: sua vitalidade e espiritualidade foram restauradas.")
+
+func _perform_miracle() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	if int(actor.get("sequence", 10)) > 2:
+		_set_message("Milagre exige a Sequência 2."); return
+	if accumulated_wishes < 3 or miracle_cooldown > 0.0 or float(actor.get("spirituality", 100.0)) < 45.0:
+		_set_message("Milagre exige 3 desejos, 45 de espiritualidade e recarga disponível."); return
+	accumulated_wishes -= 3
+	actor["spirituality"] = float(actor.get("spirituality", 100.0)) - 45.0
+	actor["hp"] = mini(int(actor.get("max_hp", 100)), int(actor.get("hp", 100)) + 80)
+	if not creature_defeated and actor.pos.distance_to(creature_pos) < 360.0:
+		creature_hp = maxi(0, creature_hp - 55)
+		region_creature_hp[current_region] = creature_hp
+		if creature_hp <= 0: _on_creature_defeated(true)
+	miracle_cooldown = 28.0
+	_set_message("Milagre realizado! A realidade respondeu ao desejo acumulado.")
+
+func _open_spirit_passage() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	if int(actor.get("sequence", 10)) > 1 or spirit_passage_cooldown > 0.0:
+		_set_message("Passagem Espiritual exige a Sequência 1 e está sujeita a recarga."); return
+	if float(actor.get("spirituality", 100.0)) < 60.0:
+		_set_message("A passagem espiritual custa 60 de espiritualidade."); return
+	actor["spirituality"] = float(actor.get("spirituality", 100.0)) - 60.0
+	_change_region(1 if current_region < region_names.size() - 1 else -1)
+	actor["pos"] = Vector2(WORLD_W * 0.5, WORLD_H * 0.5)
+	spirit_passage_cooldown = 35.0
+	spirit_passage_time = 4.0
+	camera_pos = actor.pos
+	_set_message("Você atravessou o mundo espiritual e surgiu em outra região.")
+
+func _project_authority() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	if int(actor.get("sequence", 10)) > 1 or float(actor.get("spirituality", 100.0)) < 50.0:
+		_set_message("Projeção de Autoridade exige a Sequência 1 e 50 de espiritualidade."); return
+	actor["spirituality"] = float(actor.get("spirituality", 100.0)) - 50.0
+	authority_time = 12.0
+	_set_message("Sua autoridade sobrenatural oprime a criatura próxima por 12 segundos.")
+
+func _perform_divine_miracle() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	if int(actor.get("sequence", 10)) != 0 or divine_miracle_cooldown > 0.0 or accumulated_wishes < 5:
+		_set_message("Milagre Divino exige a Sequência 0, cinco desejos e recarga disponível."); return
+	accumulated_wishes -= 5
+	actor["hp"] = int(actor.get("max_hp", 100))
+	actor["spirituality"] = 300.0
+	actor["downed"] = false
+	if not creature_defeated:
+		creature_hp = maxi(0, creature_hp - 150)
+		region_creature_hp[current_region] = creature_hp
+		if creature_hp <= 0: _on_creature_defeated(true)
+	divine_miracle_cooldown = 60.0
+	_set_message("MILAGRE DIVINO! Você alterou o curso deste confronto.")
+
+func _mentor_sequence_three() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	if bizarro_acting < 100.0:
+		_set_message("O mentor exige que você digira completamente a poção de Feiticeiro Bizarro."); return
+	if moon_herb < 6 or creature_essence < 6 or clean_water < 5:
+		_set_message("Poção de Scholar of Yore: 6 Ervas-da-lua, 6 Essências e 5 Águas limpas."); return
+	moon_herb -= 6
+	creature_essence -= 6
+	clean_water -= 5
+	actor["sequence"] = 3
+	actor["spirituality"] = 420.0
+	historical_records.clear()
+	_build_beyonder_panel()
+	_rebuild_skill_action_bar()
+	_set_message("Sequência 3 — Scholar of Yore! Criaturas derrotadas agora podem ser registradas e projetadas historicamente.")
+
+func _mentor_sequence_two() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	if scholar_acting < 100.0:
+		_set_message("O mentor exige a digestão completa de Scholar of Yore."); return
+	if moon_herb < 7 or creature_essence < 7 or clean_water < 6:
+		_set_message("Poção de Invocador de Milagres: 7 Ervas-da-lua, 7 Essências e 6 Águas limpas."); return
+	moon_herb -= 7
+	creature_essence -= 7
+	clean_water -= 6
+	actor["sequence"] = 2
+	actor["spirituality"] = 520.0
+	accumulated_wishes = 0
+	_build_beyonder_panel()
+	_rebuild_skill_action_bar()
+	_set_message("Sequência 2 — Invocador de Milagres! Derrote ameaças para acumular desejos e realizar milagres.")
+
+func _mentor_sequence_one() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	if miracle_acting < 100.0:
+		_set_message("O mentor exige a digestão completa de Invocador de Milagres."); return
+	if moon_herb < 8 or creature_essence < 8 or clean_water < 7:
+		_set_message("Poção de Atendente dos Mistérios: 8 Ervas-da-lua, 8 Essências e 7 Águas limpas."); return
+	moon_herb -= 8
+	creature_essence -= 8
+	clean_water -= 7
+	actor["sequence"] = 1
+	actor["spirituality"] = 650.0
+	_build_beyonder_panel()
+	_rebuild_skill_action_bar()
+	_set_message("Sequência 1 — Atendente dos Mistérios! A passagem espiritual e a autoridade foram despertadas.")
+
+func _mentor_sequence_zero() -> void:
+	var actor: Dictionary = characters[controlled_id]
+	if attendant_acting < 100.0:
+		_set_message("A ascensão exige a digestão completa de Atendente dos Mistérios."); return
+	if moon_herb < 10 or creature_essence < 10 or clean_water < 10 or spiritual_fragments < 20:
+		_set_message("A ascensão exige 10 Ervas-da-lua, 10 Essências, 10 Águas limpas e 20 Fragmentos espirituais."); return
+	moon_herb -= 10
+	creature_essence -= 10
+	clean_water -= 10
+	spiritual_fragments -= 20
+	actor["sequence"] = 0
+	actor["spirituality"] = 900.0
+	actor["max_stamina"] = 500.0
+	actor["stamina"] = 500.0
+	accumulated_wishes = maxi(accumulated_wishes, 5)
+	_build_beyonder_panel()
+	_rebuild_skill_action_bar()
+	_set_message("SEQUÊNCIA 0 — O TOLO! Você ascendeu à divindade e despertou o Milagre Divino.")
 
 func _remember_npc_identity(npc_index: int) -> void:
 	if npc_index < 0 or npc_index >= world_npcs.size():
