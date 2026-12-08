@@ -111,7 +111,7 @@ func _process(delta: float) -> void:
 	spawn_timer += delta
 	if spawn_timer >= 18.0 and get_tree().get_nodes_in_group("enemies").size() < 3 and is_instance_valid(player) and player.get_health() > 0:
 		spawn_timer = 0.0
-		var spawn_pos := player.global_position + Vector2(520, 0)
+		var spawn_pos: Vector2 = player.global_position + Vector2(520, 0)
 		_spawn_enemy(spawn_pos, "crawler" if enemies_defeated % 3 != 0 else "wraith")
 	_update_hud()
 	if is_instance_valid(player) and player.get_health() <= 0 and message != "Você foi derrotado. Feche e abra o jogo para recomeçar.":
@@ -130,7 +130,7 @@ func _update_hud() -> void:
 
 func _on_enemy_died(_enemy: Node2D, loot: Dictionary) -> void:
 	enemies_defeated += 1
-	var leveled := player.add_xp(int(loot.get("xp", 1)))
+	var leveled: bool = player.add_xp(int(loot.get("xp", 1)))
 	player.add_item(str(loot.get("item", "Moeda")), int(loot.get("amount", 1)))
 	if leveled:
 		message = "Você subiu de nível! Vida máxima e dano aumentaram."
