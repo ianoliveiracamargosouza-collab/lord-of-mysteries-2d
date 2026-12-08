@@ -114,6 +114,10 @@ func _process(delta: float) -> void:
 		var spawn_pos: Vector2 = player.global_position + Vector2(520, 0)
 		_spawn_enemy(spawn_pos, "crawler" if enemies_defeated % 3 != 0 else "wraith")
 	_update_hud()
+	spawn_timer += delta
+	if spawn_timer >= 18.0 and get_tree().get_nodes_in_group("enemies").size() < 3 and is_instance_valid(player) and player.get_health() > 0:
+		spawn_timer = 0.0
+		_spawn_enemy(player.global_position + Vector2(500, 0), "shade" if enemies_defeated % 2 == 0 else "wraith")
 	if is_instance_valid(player) and player.get_health() <= 0 and message != "Você foi derrotado. Feche e abra o jogo para recomeçar.":
 		message = "Você foi derrotado. Feche e abra o jogo para recomeçar."
 		message_time = 999.0
