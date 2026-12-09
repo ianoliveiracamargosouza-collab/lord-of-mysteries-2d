@@ -1572,7 +1572,7 @@ func _update_creature_ai(delta: float) -> void:
 			incoming_damage = maxi(1, int(round(float(incoming_damage) * 0.5)))
 		if bool(target.get("beyonder", false)) and int(target.get("sequence", 10)) <= 8 and randf() < 0.20:
 			_set_message("Esquiva Instintiva! O Palhaço desviou do golpe."); return
-	var new_hp: int = maxi(0, int(target.hp) - incoming_damage)
+		var new_hp: int = maxi(0, int(target.hp) - incoming_damage)
 		target.hp = new_hp
 		if new_hp <= 0:
 			target.downed = true
