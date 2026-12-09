@@ -1297,7 +1297,7 @@ func _try_collect_spiritual_clue(p: Vector2) -> bool:
 				if int(characters[controlled_id].get("sequence", 9)) == 9: seer_acting = minf(100.0, seer_acting + 8.0)
 				elif int(characters[controlled_id].get("sequence", 9)) == 8: clown_acting = minf(100.0, clown_acting + 8.0)
 				elif int(characters[controlled_id].get("sequence", 9)) == 7: magician_acting = minf(100.0, magician_acting + 8.0)
-		elif int(characters[controlled_id].get("sequence", 9)) == 6: marionettist_acting = minf(100.0, marionettist_acting + 8.0)
+				elif int(characters[controlled_id].get("sequence", 9)) == 6: marionettist_acting = minf(100.0, marionettist_acting + 8.0)
 				_set_message("Você investigou o vestígio como um Vidente: +1 fragmento, +1 evidência e Digestão +8%.")
 			else:
 				_set_message("Você encontrou um vestígio oculto: +1 fragmento e +1 evidência. Continue investigando para decifrar as anotações.")
